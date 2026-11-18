@@ -1,0 +1,34 @@
+swaps_eth500_exact.json: 310368 segments, 181 days, price 2129.2240 -> 1820.1067
+full-range twin itself: truth -0.70% APR hedged, pool-native 3.32%, rule B -1.08%
+
+excess over the full-range twin, APR (truth = marked to Binance 1s; pool = pool-native; ruleB = daily endpoint; two = two-speed)
+strategy         moves    truth     pool    ruleB      two | corr with truth per day:  pool  ruleB   two | stale gap
+static 0.1           0    -7.16     6.37   -25.74   -20.96 |                          -0.20   0.89 -0.19 |     13.53
+static 0.3           0    -9.62    14.17   -11.79    -6.28 |                          -0.91   0.11 -0.90 |     23.79
+recentre 0.02      302  -286.39   -96.64  -341.42  -385.68 |                           0.95   0.98  0.95 |    189.75
+recentre 0.05       69  -205.17   -95.12  -228.90  -221.91 |                           0.94   0.98  0.94 |    110.06
+recentre 0.1        19  -126.47   -58.00  -140.82  -123.62 |                           0.96   0.99  0.96 |     68.47
+recentre 0.2         8   -94.22   -59.51   -91.23   -83.88 |                           0.99   0.99  0.99 |     34.72
+vol 2               73  -202.17  -105.74  -235.19  -244.72 |                           0.97   0.98  0.97 |     96.43
+vol 4               17  -114.56   -58.66  -127.61  -115.32 |                           0.98   0.99  0.98 |     55.90
+rorder 0.05        538  -145.82    -1.36  -155.61  -140.87 |                           0.67   0.72  0.67 |    144.46
+rorder 0.1         268   -68.92    22.38   -76.39   -51.52 |                          -0.83   0.09 -0.83 |     91.30
+protect 1.5        378     0.33    -2.45     0.01    -0.88 |                          -0.91  -0.08 -0.91 |     -2.78
+protect 2          270     0.40    -2.28     0.07    -0.85 |                          -0.91  -0.08 -0.91 |     -2.67
+rank agreement with truth across strategies (Spearman): pool 0.67, ruleB 0.99, two 0.99
+strategies that beat the twin on truth: ['protect 1.5', 'protect 2']
+
+trust speed: mixture-of-bet-sizes wealth on truth excess (cap 20); days to reach the cap, final wealth
+strategy                    daily             tick           volume    clock mixture
+static 0.1            - W=   0.32      - W=   0.32      - W=   0.32      - W=   0.32
+static 0.3            - W=   0.30      - W=   0.30      - W=   0.29      - W=   0.30
+recentre 0.02         - W=   0.03      - W=   0.03      - W=   0.03      - W=   0.03
+recentre 0.05         - W=   0.04      - W=   0.04      - W=   0.04      - W=   0.04
+recentre 0.1          - W=   0.08      - W=   0.08      - W=   0.08      - W=   0.08
+recentre 0.2          - W=   0.12      - W=   0.12      - W=   0.12      - W=   0.12
+vol 2                 - W=   0.04      - W=   0.04      - W=   0.04      - W=   0.04
+vol 4                 - W=   0.09      - W=   0.09      - W=   0.09      - W=   0.09
+rorder 0.05           - W=   0.07      - W=   0.06      - W=   0.06      - W=   0.07
+rorder 0.1            - W=   0.12      - W=   0.12      - W=   0.12      - W=   0.12
+protect 1.5           - W=   0.96      - W=   0.79      - W=   0.79      - W=   0.84
+protect 2             - W=   1.09      - W=   0.83      - W=   0.83      - W=   0.91

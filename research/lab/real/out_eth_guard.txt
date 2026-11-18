@@ -1,0 +1,35 @@
+swaps_eth500_exact.json: 310368 segments, 181 days, price 2129.2240 -> 1820.1067
+full-range twin itself: truth -0.70% APR hedged, pool-native 3.32%, rule B -1.08%
+
+excess over the full-range twin, APR (truth = marked to Binance 1s; pool = pool-native; ruleB = daily endpoint; two = two-speed)
+strategy         moves    truth     pool    ruleB      two | corr with truth per day:  pool  ruleB   two | stale gap
+static 0.1           0    -7.16     6.37   -25.74   -20.96 |                          -0.20   0.89 -0.19 |     13.53
+static 0.3           0    -9.62    14.17   -11.79    -6.28 |                          -0.91   0.11 -0.90 |     23.79
+recentre 0.02      285  -200.60    14.91  -276.76  -299.79 |                          -0.43   0.81 -0.33 |    215.51
+recentre 0.05       61   -91.20    30.12  -120.46  -103.96 |                          -0.82   0.76 -0.78 |    121.31
+recentre 0.1        16   -43.21    26.02   -52.60   -36.21 |                          -0.92   0.84 -0.90 |     69.22
+recentre 0.2         4   -16.40    19.93    -6.01     1.01 |                          -0.91  -0.22 -0.90 |     36.33
+vol 2               56   -87.15    21.83  -103.00  -101.90 |                          -0.75   0.61 -0.71 |    108.97
+vol 4               10   -28.05    19.77   -25.59   -17.84 |                          -0.88   0.72 -0.85 |     47.82
+rorder 0.05        515  -130.13    22.87  -142.64  -117.43 |                          -0.75   0.57 -0.72 |    153.00
+rorder 0.1         267   -67.42    25.41   -73.91   -47.65 |                          -0.91   0.32 -0.91 |     92.82
+protect 1.5        378    -0.05    -2.22     0.51    -0.62 |                           0.17   0.34  0.16 |     -2.17
+protect 2          270    -0.00    -2.04     0.58    -0.59 |                           0.18   0.34  0.18 |     -2.04
+rank agreement with truth across strategies (Spearman): pool -0.71, ruleB 0.95, two 0.90
+strategies that beat the twin on truth: none
+worst single-day rule-B excess: static 0.1 -7.96%, static 0.3 -2.34%, recentre 0.02 -7.36%, recentre 0.05 -7.29%, recentre 0.1 -5.09%, recentre 0.2 -0.64%, vol 2 -3.86%, vol 4 -3.62%, rorder 0.05 -5.50%, rorder 0.1 -4.36%, protect 1.5 -0.08%, protect 2 -0.08%
+
+trust speed: mixture-of-bet-sizes wealth on truth excess (cap 20); days to reach the cap, final wealth
+strategy                    daily             tick           volume    clock mixture
+static 0.1            - W=   0.32      - W=   0.32      - W=   0.32      - W=   0.32
+static 0.3            - W=   0.30      - W=   0.30      - W=   0.29      - W=   0.30
+recentre 0.02         - W=   0.05      - W=   0.05      - W=   0.05      - W=   0.05
+recentre 0.05         - W=   0.10      - W=   0.10      - W=   0.10      - W=   0.10
+recentre 0.1          - W=   0.16      - W=   0.16      - W=   0.16      - W=   0.16
+recentre 0.2          - W=   0.25      - W=   0.25      - W=   0.24      - W=   0.25
+vol 2                 - W=   0.10      - W=   0.10      - W=   0.10      - W=   0.10
+vol 4                 - W=   0.20      - W=   0.20      - W=   0.20      - W=   0.20
+rorder 0.05           - W=   0.07      - W=   0.07      - W=   0.07      - W=   0.07
+rorder 0.1            - W=   0.12      - W=   0.12      - W=   0.12      - W=   0.12
+protect 1.5           - W=   0.77      - W=   0.68      - W=   0.68      - W=   0.71
+protect 2             - W=   0.84      - W=   0.70      - W=   0.71      - W=   0.75
