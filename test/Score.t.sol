@@ -4,6 +4,7 @@ pragma solidity ^0.8.38;
 import {Test} from "forge-std/Test.sol";
 import {Score} from "../src/lib/Score.sol";
 import {Wealth} from "../src/lib/Wealth.sol";
+import {TickMath} from "v4-core/libraries/TickMath.sol";
 
 contract ScoreHarness {
     function priceRatio(uint160 a, uint160 b) external pure returns (uint256) { return Score.priceRatio(a, b); }
@@ -44,6 +45,15 @@ contract ScoreTest is Test {
         assertEq(hc, ht);
     }
 
+    function test_piecewiseHedgeUsesExposureOnlyWhileItWasHeld() public pure {
+        uint256 firstMove = Score.priceRatio(11, 10);
+        int256 earnedFromPrice = Score.exposurePnl(50e18, firstMove);
+        assertEq(earnedFromPrice, 10.5e18);
+        uint256 navAfterExit = 110.5e18;
+        assertEq(Score.hedgedSegments(100e18, navAfterExit, earnedFromPrice, 0, firstMove), 0);
+        assertLt(Score.hedged(100e18, 0.5e18, navAfterExit, Score.priceRatio(121, 100)), 0);
+    }
+
     function test_hedgedEmptySleeveScoresZero() public pure {
         assertEq(Score.hedged(0, 0.5e18, 123e18, 2e18), 0);
     }
@@ -71,7 +81,7 @@ contract ScoreTest is Test {
         assertEq(Score.excess(5e15, 6e15, 3e15, 4e15, true), -1e15);  // full-range twin is the best control
     }
 
-    /// identity: (h_c - h_f) = (h_own - h_f) + (h_c - h_own), so a candidate that never moves has no management score
+    // (h_c - h_f) = (h_own - h_f) + (h_c - h_own): a sleeve that never moves has no management score
     function testFuzz_identityConfigPlusManagement(int64 c, int64 f, int64 o) public pure {
         assertEq((int256(c) - f), (int256(o) - f) + (int256(c) - o));
     }
@@ -120,5 +130,49 @@ contract ScoreTest is Test {
         // real loss to the pool = weight * hedged loss, bounded by the stress budget, not by the score
         int256 dollar = Score.dollarGain(100e18, -0.18e18);
         assertEq(dollar, -18e18);
+    }
+
+    // ---- value at the outside price (uses Uniswap's SqrtPriceMath underneath)
+    function test_valueSymmetricRangeAtCentre() public pure {
+        uint160 a = TickMath.getSqrtPriceAtTick(-600);
+        uint160 b = TickMath.getSqrtPriceAtTick(600);
+        uint160 mid = TickMath.getSqrtPriceAtTick(0);
+        (uint256 v, uint256 t0) = Score.valueAtR(1e18, a, b, mid);
+        assertApproxEqAbs(Score.delta(v, t0), 0.5e18, 1e9);
+        assertGt(v, 0);
+    }
+
+    function test_deltaIsOneBelowRangeAndZeroAbove() public pure {
+        uint160 a = TickMath.getSqrtPriceAtTick(-600);
+        uint160 b = TickMath.getSqrtPriceAtTick(600);
+        (uint256 v, uint256 t0) = Score.valueAtR(1e18, a, b, a / 2);
+        assertEq(Score.delta(v, t0), WAD);
+        (v, t0) = Score.valueAtR(1e18, a, b, b + b / 2);
+        assertEq(Score.delta(v, t0), 0);
+    }
+
+    function test_valueMatchesClosedForm() public pure {
+        // V = L (2s - s^2/sb - sa) in real units, s = sqrt(R) inside the range
+        uint160 a = TickMath.getSqrtPriceAtTick(-600);
+        uint160 b = TickMath.getSqrtPriceAtTick(600);
+        uint160 s = TickMath.getSqrtPriceAtTick(200);
+        (uint256 v,) = Score.valueAtR(1e18, a, b, s);
+        uint256 expect = (1e18 * (2 * uint256(s) - uint256(s) * uint256(s) / uint256(b) - uint256(a))) / (1 << 96);
+        assertApproxEqRel(v, expect, 1e9);
+    }
+
+    function test_deltaOfEmptySleeveIsZero() public pure {
+        assertEq(Score.delta(0, 0), 0);
+    }
+
+    function testFuzz_valueNeverFallsAsPriceRises(int24 t1, int24 t2) public pure {
+        t1 = int24(bound(t1, -1500, 1500));
+        t2 = int24(bound(t2, -1500, 1500));
+        if (t1 > t2) (t1, t2) = (t2, t1);
+        uint160 a = TickMath.getSqrtPriceAtTick(-600);
+        uint160 b = TickMath.getSqrtPriceAtTick(600);
+        (uint256 v1,) = Score.valueAtR(1e18, a, b, TickMath.getSqrtPriceAtTick(t1));
+        (uint256 v2,) = Score.valueAtR(1e18, a, b, TickMath.getSqrtPriceAtTick(t2));
+        assertGe(v2 + 1e3, v1);
     }
 }

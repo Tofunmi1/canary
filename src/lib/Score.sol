@@ -3,10 +3,12 @@ pragma solidity ^0.8.38;
 
 import {FullMath} from "v4-core/libraries/FullMath.sol";
 import {SafeCast} from "v4-core/libraries/SafeCast.sol";
+import {SqrtPriceMath} from "v4-core/libraries/SqrtPriceMath.sol";
+import {FixedPoint96} from "v4-core/libraries/FixedPoint96.sol";
 
-/// @notice Pure scoring maths for one epoch: hedged return, excess over the benchmarks, executed fraction.
-/// @dev Everything is WAD (1e18) fixed point. No storage, so it links into the hook as an internal library or is
-/// lifted into a public one if the hook gets close to the size limit (spec item 2, build implication).
+// scoring maths for one epoch: hedged return, excess over the controls, executed fraction, value of a range.
+// WAD (1e18) everywhere except prices (X96) and token amounts. no storage, so it stays an internal lib;
+// we can pull it out if the hook ever gets too big
 library Score {
     using SafeCast for uint256;
 
@@ -15,18 +17,15 @@ library Score {
     error ZeroPrice();
     error BadDelta();
 
-    /// @notice (now/then)^2 as WAD: the outside price ratio R1/R0 from two sqrt prices (X96 or any common scale).
+    // (now/then)^2 as WAD, from two sqrt prices on any common scale
     function priceRatio(uint160 sqrtNow, uint160 sqrtThen) internal pure returns (uint256) {
         if (sqrtThen == 0) revert ZeroPrice();
         uint256 r = FullMath.mulDiv(sqrtNow, WAD, sqrtThen);
         return FullMath.mulDiv(r, r, WAD);
     }
 
-    /// @notice Hedged segment return h = (NAV1/NAV0 - 1) - delta0 * (R1/R0 - 1), with delta fixed at the segment start.
-    /// @param navS value at segment start (zero means an empty sleeve and scores 0)
-    /// @param deltaS token0 value as a fraction of NAV at segment start (WAD, at most 1)
-    /// @param navE value at segment end
-    /// @param ratio R1/R0 as WAD
+    // h = (V1/V0 - 1) - delta0 * (R1/R0 - 1), delta fixed at the start of the segment.
+    // an empty sleeve (navS == 0) scores 0
     function hedged(uint256 navS, uint256 deltaS, uint256 navE, uint256 ratio) internal pure returns (int256) {
         if (navS == 0) return 0;
         if (deltaS > WAD) revert BadDelta();
@@ -35,21 +34,58 @@ library Score {
         return ret - _floorDiv(int256(deltaS) * move, int256(WAD));
     }
 
-    /// @notice The best control a candidate is compared with: max(full-range twin, frozen own entry, incumbent).
-    /// @param hasIncumbent false for the incumbent itself, which has no incumbent control
+    function exposurePnl(uint256 token0Value, uint256 ratio) internal pure returns (int256) {
+        if (ratio >= WAD) return FullMath.mulDiv(token0Value, ratio - WAD, WAD).toInt256();
+        return -FullMath.mulDiv(token0Value, WAD - ratio, WAD).toInt256();
+    }
+
+    function exposurePnlSigned(int256 token0Value, uint256 ratio) internal pure returns (int256) {
+        if (token0Value >= 0) return exposurePnl(uint256(token0Value), ratio);
+        return -exposurePnl(uint256(-token0Value), ratio);
+    }
+
+    function hedgedSigned(uint256 navS, int256 token0Value, uint256 navE, uint256 ratio)
+        internal pure returns (int256)
+    {
+        return hedgedSegmentsSigned(navS, navE, 0, token0Value, ratio);
+    }
+
+    function hedgedSegmentsSigned(uint256 navS, uint256 navE, int256 carry, int256 token0Value, uint256 ratio)
+        internal pure returns (int256)
+    {
+        if (navS == 0) return 0;
+        int256 ret = FullMath.mulDiv(navE, WAD, navS).toInt256() - int256(WAD);
+        int256 explained = carry + exposurePnlSigned(token0Value, ratio);
+        uint256 magnitude = explained >= 0 ? uint256(explained) : uint256(-explained);
+        int256 hedge = FullMath.mulDiv(magnitude, WAD, navS).toInt256();
+        return ret - (explained >= 0 ? hedge : -hedge);
+    }
+
+    function hedgedSegments(uint256 navS, uint256 navE, int256 carry, uint256 token0Value, uint256 ratio)
+        internal pure returns (int256)
+    {
+        if (navS == 0) return 0;
+        int256 ret = FullMath.mulDiv(navE, WAD, navS).toInt256() - int256(WAD);
+        int256 explained = carry + exposurePnl(token0Value, ratio);
+        uint256 magnitude = explained >= 0 ? uint256(explained) : uint256(-explained);
+        int256 hedge = FullMath.mulDiv(magnitude, WAD, navS).toInt256();
+        return ret - (explained >= 0 ? hedge : -hedge);
+    }
+
+    // best control to beat: max of the full-range twin, the frozen own entry and the incumbent
+    // (the incumbent itself has no incumbent to beat, hasIncumbent = false)
     function benchmark(int256 hFull, int256 hOwn, int256 hInc, bool hasIncumbent) internal pure returns (int256 b) {
         b = hFull > hOwn ? hFull : hOwn;
         if (hasIncumbent && hInc > b) b = hInc;
     }
 
-    /// @notice Per-epoch excess x = h_cand - max(h_inc, h_full, h_own).
+    // x = h_cand - best control
     function excess(int256 hCand, int256 hFull, int256 hOwn, int256 hInc, bool hasIncumbent) internal pure returns (int256) {
         return hCand - benchmark(hFull, hOwn, hInc, hasIncumbent);
     }
 
-    /// @notice Executed fraction c = candW / (w0 * W), snapshotted when the epoch opens and never recomputed at close.
-    /// @dev candW is the weight actually in force after the stress cap; w0*W is the allowance wealth would grant.
-    /// Result is in [0, WAD]: the cap can only reduce exposure. A zero allowance gives zero.
+    // c = candW / (w0 * W): what the stress cap really lets it hold over what wealth alone would. capped at 1, 0 if
+    // the allowance is 0. taken when the epoch opens and never redone at close
     function executedFraction(uint256 candW, uint256 w0, uint256 wealth) internal pure returns (uint256) {
         uint256 allowance = FullMath.mulDiv(w0, wealth, WAD);
         if (allowance == 0) return 0;
@@ -57,7 +93,7 @@ library Score {
         return c > WAD ? WAD : c;
     }
 
-    /// @notice Dollar excess over the benchmarks. This is real money for the fee, so it is not clipped.
+    // dollar excess for the fee. real money, so no clip here
     function dollarGain(uint256 navEpoch, int256 x) internal pure returns (int256) {
         return _floorDiv(navEpoch.toInt256() * x, int256(WAD));
     }
@@ -65,5 +101,20 @@ library Score {
     function _floorDiv(int256 a, int256 d) private pure returns (int256 q) {
         q = a / d;
         if (a % d != 0 && a < 0) q -= 1;
+    }
+
+    // value of liquidity L over [a, b] if the pool sat at the outside price R (token1 units), plus the token0 part.
+    // uniswap's own amount maths, rounded down, never the pool's spot price
+    function valueAtR(uint128 L, uint160 sqrtA, uint160 sqrtB, uint160 sqrtR) internal pure returns (uint256 value, uint256 token0Value) {
+        uint160 s = sqrtR < sqrtA ? sqrtA : (sqrtR > sqrtB ? sqrtB : sqrtR);   // out of range: all one token
+        uint256 x = SqrtPriceMath.getAmount0Delta(s, sqrtB, L, false);
+        uint256 y = SqrtPriceMath.getAmount1Delta(sqrtA, s, L, false);
+        token0Value = FullMath.mulDiv(FullMath.mulDiv(x, sqrtR, FixedPoint96.Q96), sqrtR, FixedPoint96.Q96);
+        value = token0Value + y;
+    }
+
+    // token0 share of the value, 0 for an empty sleeve
+    function delta(uint256 value, uint256 token0Value) internal pure returns (uint256) {
+        return value == 0 ? 0 : FullMath.mulDiv(token0Value, WAD, value);
     }
 }
