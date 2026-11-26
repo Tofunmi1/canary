@@ -47,8 +47,8 @@ contract WealthTest is Test {
         h.step(WAD, 0, 0, WAD, CAP);
     }
 
-    /// The review's two-epoch example: scores +0.5% then -0.5%, w0 = 1%, kappa = 200.
-    /// Coupled credit keeps scored P&L at or above the floor -w0/kappa = -0.5 bp (the uncoupled rule gave -0.95 bp).
+    // the review's two-epoch example: +0.5% then -0.5%, w0 = 1%, kappa = 200.
+    // with coupling the scored pnl stays above the floor -w0/kappa = -0.5 bp (uncoupled it got to -0.95 bp)
     function test_twoEpochExampleStaysAboveFloor() public pure {
         uint256 w0 = 1e16;
         uint256 w = WAD;
@@ -64,7 +64,7 @@ contract WealthTest is Test {
         assertGe(pnl, floor_ - 1e6);                   // 1e6 wei of rounding slack
     }
 
-    /// Property: wealth never negative, never above the cap, for any score and any executed fraction.
+    // wealth never goes above the cap, whatever the score and c
     function testFuzz_boundedWealth(uint256 w, int256 x, uint256 c) public pure {
         w = bound(w, 0, CAP);
         x = bound(x, -int256(WAD), int256(WAD));
@@ -72,7 +72,7 @@ contract WealthTest is Test {
         assertLe(Wealth.step(w, x, B, c, CAP), CAP);
     }
 
-    /// Property: the scored P&L over a path stays above -w0/kappa when no epoch is worse than -b (spec item 2, no-overshoot case).
+    // over a path the scored pnl stays above -w0/kappa as long as no epoch is worse than -b
     function testFuzz_floorNoOvershoot(uint256 seed) public pure {
         uint256 w0 = 1e16;
         uint256 w = WAD;
