@@ -40,8 +40,16 @@ abstract contract CanaryBase is ICanaryTypes {
 
     using SafeCast for uint256;
 
+    uint256 internal constant WAD = 1e18;
+
     // what runs inside the manager's unlock
     uint8 internal constant A_BOOT = 0;
+
+    uint8 internal constant A_DEPOSIT = 1;
+
+    uint8 internal constant A_EXIT = 2;
+
+    uint8 internal constant A_REFILL = 3;
 
     IPoolManager public immutable manager;
 
@@ -119,11 +127,33 @@ abstract contract CanaryBase is ICanaryTypes {
 
     PoolId internal pidS;
 
+    Mode public mode;
+
+    uint256 public degradedSince;
+
     uint8 public bookCount;
 
     mapping(uint8 => Book) internal books;
 
     mapping(uint8 => mapping(address => uint256)) public unitsOf;
+
+    uint32[] internal live; // ids of the open sleeves, at most MAX_LIVE
+
+    mapping(uint32 => Sleeve) internal sleeves;
+
+    // approved receipts sit in fixed slots, one bit each, so a free slot and "which ones has this book got parked"
+    // are bit lookups. only retired when nobody is owed its shares, so shares stay reachable
+    address[MAX_RECEIPTS] internal receipts;
+
+    mapping(address => uint256) internal slotOf;
+
+    mapping(address => uint256) public owed; // shares of a receipt owed to anyone: open sleeves and parked, all books
+
+    mapping(uint32 => Outside) internal outside;
+
+    mapping(uint8 => mapping(address => uint256)) public parked; // shares left to a book by closed sleeves
+
+    mapping(uint8 => uint256) internal parkedBits; // slots a book has something parked in
 
     // ---- the open session. all transient
     bool transient locked;
@@ -134,17 +164,27 @@ abstract contract CanaryBase is ICanaryTypes {
 
     error BadRange();
 
+    error NotNormal();
+
     error Locked();
 
     error ZeroShares();
+
+    error BadShares();
+
+    error NotBootstrapped();
 
     error AlreadyBootstrapped();
 
     error Slippage();
 
+    error NoReserve();
+
     error TransferFailed();
 
     event Deposit(uint8 indexed book, address indexed to, uint256 units, uint256 paid0, uint256 paid1);
+
+    event Exit(uint8 indexed book, address indexed owner, address to, uint256 units);
 
     constructor(IPoolManager manager_, Currency c0, Currency c1, uint24 fee, int24 spacing, IRefOracle oracle_, address admin_, Config memory cfg) {
         manager = manager_;
@@ -226,11 +266,53 @@ abstract contract CanaryBase is ICanaryTypes {
         a1 = int256(d.amount1()) - fees.amount1();
     }
 
+    // THE settle. every action moves positions and updates ledgers, then this squares up with the manager once
+    function _flush() internal {
+        _flushOne(C0);
+        _flushOne(C1);
+    }
+
+    function _flushOne(Currency c) private {
+        int256 d = manager.currencyDelta(address(this), c);
+        if (d > 0) {
+            manager.take(c, address(this), uint256(d));
+        } else if (d < 0) {
+            manager.sync(c);
+            _send(c, address(manager), uint256(-d));
+            manager.settle();
+        }
+    }
+
+    function _send(Currency c, address to, uint256 a) internal {
+        if (a == 0) return;
+        (bool ok, bytes memory r) = Currency.unwrap(c).call(abi.encodeCall(IERC20Min.transfer, (to, a)));
+        // some tokens return nothing at all
+        if (!ok || (r.length != 0 && !abi.decode(r, (bool)))) revert TransferFailed();
+    }
+
     function _pull(Currency c, address from, uint256 a) internal {
         if (a == 0) return;
         (bool ok, bytes memory r) =
             Currency.unwrap(c).call(abi.encodeCall(IERC20Min.transferFrom, (from, address(this), a)));
         if (!ok || (r.length != 0 && !abi.decode(r, (bool)))) revert TransferFailed();
+    }
+
+    // take liquidity worth at least (need0, need1) out of a book's reserve. returns what came out
+    function _reserveRemove(uint8 book, uint128 cut) internal returns (uint256 a0, uint256 a1) {
+        Book storage k = books[book];
+        if (cut == 0) return (0, 0);
+        if (cut > k.reserveL) revert NoReserve();
+        (BalanceDelta d, BalanceDelta fees) = _modify(RES_LO, RES_HI, -int256(uint256(cut)), _rsalt(book));
+        k.reserveL -= cut;
+        _routeFees(book, fees);
+        (int256 p0, int256 p1) = _principalDelta(d, fees);
+        return (uint256(p0), uint256(p1));
+    }
+
+    function _collectReserve(uint8 book) internal {
+        if (books[book].reserveL == 0) return;
+        (, BalanceDelta fees) = _modify(RES_LO, RES_HI, 0, _rsalt(book));
+        _routeFees(book, fees);
     }
 
     function _collectSleeve(Sleeve storage s) internal {
@@ -281,7 +363,85 @@ abstract contract CanaryBase is ICanaryTypes {
         s.token0Value = _scaleInt(s.token0Value, num, den);
     }
 
+    // deposit and exit take the same fraction of EVERYTHING, the credit included
+    function _rescale(Sleeve storage s, uint256 num, uint256 den) internal {
+        if (num == den || den == 0) return;
+        _rebase(s, num, den);
+        s.credit0 = FullMath.mulDiv(s.credit0, num, den);
+        s.credit1 = FullMath.mulDiv(s.credit1, num, den);
+    }
+
     function _scaleInt(int256 a, uint256 num, uint256 den) private pure returns (int256) {
         return a >= 0 ? int256(FullMath.mulDiv(uint256(a), num, den)) : -int256(FullMath.mulDiv(uint256(-a), num, den));
+    }
+
+    function _park(uint8 book, address vault, uint256 sh) internal {
+        parked[book][vault] += sh;
+        parkedBits[book] |= 1 << slotOf[vault];
+    }
+
+    function _unpark(uint8 book, address vault, uint256 sh) internal {
+        if ((parked[book][vault] -= sh) == 0) parkedBits[book] &= ~(1 << slotOf[vault]);
+    }
+
+    // vault shares are ordinary tokens to us
+    function _sendShares(address vault, address to, uint256 a) internal {
+        _send(Currency.wrap(vault), to, a);
+    }
+
+    function _pullShares(address vault, address from, uint256 a) internal {
+        _pull(Currency.wrap(vault), from, a);
+    }
+
+    // ---- oracle + mode
+
+    function _read() internal view returns (uint160 sqrtR, uint256 updatedAt, uint256 age, bool bad) {
+        address o = address(oracle);
+        bytes4 sel = IRefOracle.latest.selector;
+        uint256 p;
+        uint256 t;
+        bool ok;
+        assembly ("memory-safe") {
+            mstore(0x00, sel)
+            ok := staticcall(gas(), o, 0x00, 0x04, 0x00, 0x40)
+            ok := and(ok, iszero(lt(returndatasize(), 0x40)))
+            if ok {
+                p := mload(0x00)
+                t := mload(0x20)
+            }
+        }
+        if (!ok || p == 0 || p >> 160 != 0 || t == 0 || t > block.timestamp) return (0, 0, 0, true);
+        return (uint160(p), t, block.timestamp - t, false);
+    }
+
+    function _poolDev(uint160 p) internal view returns (uint256) {
+        (uint160 spot,,,) = manager.getSlot0(_pid());
+        uint256 ratio = Score.priceRatio(spot, p);
+        return ratio > WAD ? ratio - WAD : WAD - ratio;
+    }
+
+    function _evaluate() internal view returns (uint160 p, uint256 round, Mode m, uint256 since) {
+        (uint160 q, uint256 t, uint256 age, bool bad) = _read();
+        uint256 dev;
+        if (!bad) dev = _poolDev(q);
+        (m, since) = Modes.evaluate(mode, age, dev, bad, degradedSince, block.timestamp, Modes.Params(MAX_AGE, TAU, FREEZE_AFTER));
+        p = q;
+        round = t;
+    }
+
+    function _syncMode() internal returns (uint160 p, uint256 round, Mode m) {
+        uint256 since;
+        (p, round, m, since) = _evaluate();
+        if (m != mode) {
+            mode = m;
+            emit ModeChanged(m);
+        }
+        if (since != degradedSince) degradedSince = since;
+    }
+
+    function _normal() internal returns (uint160 p) {
+        Mode m;
+        (p,, m) = _syncMode();
+        if (m != Mode.Normal) revert NotNormal();
     }
 }
