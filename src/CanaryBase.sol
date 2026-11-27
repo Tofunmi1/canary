@@ -143,6 +143,12 @@ abstract contract CanaryBase is ICanaryTypes {
 
     uint256 public degradedSince;
 
+    uint256 public epoch;
+
+    uint256 public lastPoke;
+
+    uint256 public lastRound;
+
     uint8 public bookCount;
 
     mapping(uint8 => Book) internal books;
@@ -154,6 +160,10 @@ abstract contract CanaryBase is ICanaryTypes {
     uint32[] internal live; // ids of the open sleeves, at most MAX_LIVE
 
     mapping(uint32 => Sleeve) internal sleeves;
+
+    mapping(uint32 => Tranche[]) internal tr;
+
+    mapping(uint32 => uint256) internal trHead;
 
     uint256 public bondTotal;
 
@@ -283,6 +293,16 @@ abstract contract CanaryBase is ICanaryTypes {
     event Session(uint32 indexed id, address indexed caller, uint256 valueBefore, uint256 valueAfter);
 
     event Deleveraged(uint32 indexed id);
+
+    event FeeCharged(uint32 indexed id, uint256 feeValue, uint256 feeUnits);
+
+    event FeeClawed(uint32 indexed id, uint256 unitsBurned);
+
+    event FeeSeized(uint32 indexed id, uint256 units);
+
+    event FeeDebt(uint32 indexed id, uint256 value);
+
+    event FeeDebtPaid(uint32 indexed id, uint256 value);
 
     event AutoSet(uint32 indexed id, int24 trigger, uint32 cooldown);
 
@@ -643,6 +663,38 @@ abstract contract CanaryBase is ICanaryTypes {
         return g > TickMath.MAX_SQRT_PRICE
             ? TickMath.MAX_SQRT_PRICE
             : (g < TickMath.MIN_SQRT_PRICE ? TickMath.MIN_SQRT_PRICE : uint160(g));
+    }
+
+    // ---- the benchmark: the AVERAGE of full range and the bands, return since this epoch opened. same as putting a
+    // quarter on each when the epoch opens, so it is something you could really have held, picked beforehand.
+    // (it used to be the best of the four picked afterwards. nothing could beat that, see research/YARDSTICK_LAB.md)
+
+    function _benchReturn(uint160 p) internal view returns (int256) {
+        int256 sum;
+        uint160 open_ = bench.sqrtR;
+        uint256 ratio = Score.priceRatio(p, open_);
+        (uint256 g0, uint256 g1) = manager.getFeeGrowthGlobals(_pid());
+        uint256 d0;
+        uint256 d1;
+        unchecked {
+            d0 = g0 - bench.g0;
+            d1 = g1 - bench.g1;
+        }
+        {
+            (uint256 v0, uint256 t0) = Score.valueAtR(UNIT_L, sqrtMin, sqrtMax, open_);
+            (uint256 v1,) = Score.valueAtR(UNIT_L, sqrtMin, sqrtMax, p);
+            v1 += _val(FullMath.mulDiv(d0, UNIT_L, FixedPoint128.Q128), FullMath.mulDiv(d1, UNIT_L, FixedPoint128.Q128), p);
+            sum = Score.hedged(v0, Score.delta(v0, t0), v1, ratio);
+        }
+        for (uint256 i; i < BANDS; ++i) {
+            Band storage b = bench.bands[i];
+            (int24 lo, int24 hi) = (b.lo, b.hi);
+            (uint256 v0, uint256 t0) = _rangeValue(UNIT_L, lo, hi, open_);
+            (uint256 v1,) = _rangeValue(UNIT_L, lo, hi, p);
+            (uint256 f0, uint256 f1) = _feesSince(UNIT_L, lo, hi, b.g0, b.g1);
+            sum += Score.hedged(v0, Score.delta(v0, t0), v1 + _val(f0, f1, p), ratio);
+        }
+        return sum / int256(BANDS + 1);
     }
 
     // ---- oracle + mode
