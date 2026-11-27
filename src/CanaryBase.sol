@@ -42,7 +42,11 @@ abstract contract CanaryBase is ICanaryTypes {
 
     uint256 internal constant WAD = 1e18;
 
+    uint128 internal constant UNIT_L = 1e24; // size of the virtual benchmark positions, only ratios matter
+
     uint256 internal constant Q96 = 1 << 96;
+
+    bytes32 internal constant BENCH_SALT = keccak256("canary.bench");
 
     // what runs inside the manager's unlock
     uint8 internal constant A_BOOT = 0;
@@ -54,6 +58,10 @@ abstract contract CanaryBase is ICanaryTypes {
     uint8 internal constant A_REFILL = 3;
 
     uint8 internal constant A_FUND = 4;
+
+    uint8 internal constant A_SESSION = 6;
+
+    uint8 internal constant A_DELEVERAGE = 7;
 
     IPoolManager public immutable manager;
 
@@ -195,10 +203,32 @@ abstract contract CanaryBase is ICanaryTypes {
 
     mapping(uint8 => uint256) internal parkedBits; // slots a book has something parked in
 
+    Bench internal bench;
+
+    mapping(bytes32 => bool) internal keptRange; // ranges that hold a 1 wei position so their fee growth stays readable
+
     // ---- the open session. all transient
     bool transient locked;
 
+    address transient operator; // who may call lp/swap right now
+
+    uint32 transient openId;
+
+    int256 transient sNet0; // principal our own primitives moved
+
+    int256 transient sNet1;
+
+    int256 transient sFee0; // fees they pulled out on the way
+
+    int256 transient sFee1;
+
+    uint160 transient sRef; // reference price the session is held to
+
+    error NotManager();
+
     error NotAdmin();
+
+    error Untidy(); // an automatic run left the manager different from how it found it
 
     error NotCurator();
 
@@ -209,6 +239,14 @@ abstract contract CanaryBase is ICanaryTypes {
     error NotNormal();
 
     error Locked();
+
+    error NoSession();
+
+    error ForeignDelta();
+
+    error Overspent();
+
+    error Deviation();
 
     error OverCap(uint256 value, uint256 allowed);
 
@@ -228,6 +266,10 @@ abstract contract CanaryBase is ICanaryTypes {
 
     error BondLocked();
 
+    error Leaked(uint256 used, uint256 limit);
+
+    error NotDue();
+
     error NoReserve();
 
     error TransferFailed();
@@ -237,6 +279,10 @@ abstract contract CanaryBase is ICanaryTypes {
     event Exit(uint8 indexed book, address indexed owner, address to, uint256 units);
 
     event SleeveOpened(uint32 indexed id, uint8 indexed book, address indexed curator, address strategy);
+
+    event Session(uint32 indexed id, address indexed caller, uint256 valueBefore, uint256 valueAfter);
+
+    event Deleveraged(uint32 indexed id);
 
     event AutoSet(uint32 indexed id, int24 trigger, uint32 cooldown);
 
@@ -408,6 +454,18 @@ abstract contract CanaryBase is ICanaryTypes {
         s.ranges.push(Range(lo, hi, uint256(dl).toUint128()));
     }
 
+    // positions out, tokens into the sleeve's idle. num/den of every range
+    function _unwind(Sleeve storage s, uint256 num, uint256 den) internal {
+        for (uint256 i = s.ranges.length; i > 0; --i) {
+            Range memory r = s.ranges[i - 1];
+            uint128 cut = FullMath.mulDiv(r.L, num, den).toUint128();
+            if (cut == 0) continue;
+            (int256 p0, int256 p1,,) = _changeRange(s, r.lo, r.hi, -int256(uint256(cut)));
+            s.idle0 += uint256(p0);
+            s.idle1 += uint256(p1);
+        }
+    }
+
     // ---- valuation, always at the reference price
 
     function _val(uint256 a0, uint256 a1, uint160 p) internal pure returns (uint256) {
@@ -551,6 +609,40 @@ abstract contract CanaryBase is ICanaryTypes {
 
     function _pullShares(address vault, address from, uint256 a) internal {
         _pull(Currency.wrap(vault), from, a);
+    }
+
+    // positions are additionally held to stressShare of the book lost in the gap
+    function _positionCap(Sleeve storage s, uint256 nav, uint160 p) internal view returns (uint256 cap) {
+        cap = _wealthCap(s.W, nav);
+        uint256 loss = _gapLoss(s, p);
+        if (loss != 0) {
+            uint256 c = FullMath.mulDiv(FullMath.mulDiv(nav, STRESS_SHARE, WAD), WAD, loss);
+            if (c < cap) cap = c;
+        }
+    }
+
+    // worst hedged shortfall of the positions against full range if the price gaps either way, as a WAD fraction
+    function _gapLoss(Sleeve storage s, uint160 p) internal view returns (uint256 worst) {
+        (uint256 v, uint256 t0) = _principal(s, p);
+        if (v == 0) return 0;
+        (uint256 tv, uint256 tt0) = Score.valueAtR(UNIT_L, sqrtMin, sqrtMax, p);
+        uint256 d = Score.delta(v, t0);
+        uint256 td = Score.delta(tv, tt0);
+        for (uint256 k; k < 2; ++k) {
+            uint160 g = _gap(p, k == 0 ? SQ_UP : SQ_DN);
+            uint256 ratio = Score.priceRatio(g, p);
+            (uint256 vg,) = _principal(s, g);
+            (uint256 tvg,) = Score.valueAtR(UNIT_L, sqrtMin, sqrtMax, g);
+            int256 short_ = Score.hedged(tv, td, tvg, ratio) - Score.hedged(v, d, vg, ratio);
+            if (short_ > 0 && uint256(short_) > worst) worst = uint256(short_);
+        }
+    }
+
+    function _gap(uint160 p, uint256 sq) internal pure returns (uint160) {
+        uint256 g = FullMath.mulDiv(p, sq, WAD);
+        return g > TickMath.MAX_SQRT_PRICE
+            ? TickMath.MAX_SQRT_PRICE
+            : (g < TickMath.MIN_SQRT_PRICE ? TickMath.MIN_SQRT_PRICE : uint160(g));
     }
 
     // ---- oracle + mode

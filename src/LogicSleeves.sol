@@ -27,9 +27,7 @@ import "./lib/Types.sol";
 //   gave away this epoch is under the leak limit, and its positions fit the stress cap
 contract LogicSleeves is CanaryBase {
     using StateLibrary for IPoolManager;
-
     using TransientStateLibrary for IPoolManager;
-
     using SafeCast for uint256;
 
     constructor(IPoolManager m, Currency a, Currency b, uint24 f, int24 sp, IRefOracle o, address ad, Config memory c)
@@ -148,6 +146,153 @@ contract LogicSleeves is CanaryBase {
         _send(C1, msg.sender, amt);
     }
 
+    // when the feed is not good anyone can pull a sleeve's positions back into its idle. needs no price
+    function deleverage(uint32 id) external lock {
+        _liveSleeve(id);
+        (uint160 p,, Mode m) = _syncMode();
+        if (m == Mode.Normal) revert NotDue();
+        manager.unlock(abi.encode(A_DELEVERAGE, abi.encode(id, p)));
+    }
+
+    // ================================================================ opening the yardstick
+    // belongs to scoring. lives here because LogicScore ran out of room. only the hook itself calls it, from poke,
+    // with the manager unlocked
+
+    function openBench(uint160 p, uint8 payBook) external {
+        if (msg.sender != address(this)) revert NotManager();
+        _openBench(p, payBook);
+    }
+
+    function _openBench(uint160 p, uint8 payBook) internal {
+        bench.sqrtR = p;
+        (bench.g0, bench.g1) = manager.getFeeGrowthGlobals(_pid());
+        int24 tick = TickMath.getTickAtSqrtPrice(p);
+        for (uint256 i; i < BANDS; ++i) {
+            int24 half = i == 0 ? BAND0 : (i == 1 ? BAND1 : BAND2);
+            (int24 lo, int24 hi) = _bandAt(tick, half);
+            _keep(lo, hi, payBook);
+            Band storage b = bench.bands[i];
+            b.lo = lo;
+            b.hi = hi;
+            (b.g0, b.g1) = manager.getFeeGrowthInside(_pid(), lo, hi);
+        }
+    }
+
+    // a range of about +-half around the tick. the centre snaps to a grid of half/4 so the same ranges come up again
+    // and again instead of a new pair of ticks every epoch
+    function _bandAt(int24 tick, int24 half) internal view returns (int24 lo, int24 hi) {
+        int24 sp = SPACING;
+        int24 step = (half / 4 / sp) * sp;
+        if (step < sp) step = sp;
+        int24 h = (half / sp) * sp;
+        if (h < sp) h = sp;
+        int24 t = tick + step / 2;
+        int24 q = t / step;
+        if (t < 0 && t % step != 0) q -= 1;
+        int24 centre = q * step;
+        lo = centre - h;
+        hi = centre + h;
+        if (lo < RES_LO) lo = RES_LO;
+        if (hi > RES_HI) hi = RES_HI;
+    }
+
+    // v4 only keeps fee growth inside a range readable while its ticks are initialised, so the first time a range is
+    // used we leave 1 wei of liquidity on it for good. the couple of wei it costs come out of a book's reserve
+    function _keep(int24 lo, int24 hi, uint8 payBook) internal {
+        bytes32 k = keccak256(abi.encode(lo, hi));
+        if (keptRange[k]) return;
+        keptRange[k] = true;
+        (BalanceDelta d,) = _modify(lo, hi, 1, BENCH_SALT);
+        uint256 need0 = d.amount0() < 0 ? uint128(-d.amount0()) : 0;
+        uint256 need1 = d.amount1() < 0 ? uint128(-d.amount1()) : 0;
+        Book storage b = books[payBook];
+        if (b.cash0 < need0 || b.cash1 < need1) {
+            (uint160 spot,,,) = manager.getSlot0(_pid());
+            uint256 u0 = SqrtPriceMath.getAmount0Delta(spot, sqrtMax, b.reserveL, false);
+            uint256 u1 = SqrtPriceMath.getAmount1Delta(sqrtMin, spot, b.reserveL, false);
+            uint256 cut0 = u0 == 0 ? 0 : FullMath.mulDivRoundingUp(need0, b.reserveL, u0);
+            uint256 cut1 = u1 == 0 ? 0 : FullMath.mulDivRoundingUp(need1, b.reserveL, u1);
+            uint256 cut = (cut0 > cut1 ? cut0 : cut1) + 1;
+            (uint256 a0, uint256 a1) = _reserveRemove(payBook, cut.toUint128());
+            b.cash0 += a0;
+            b.cash1 += a1;
+        }
+        b.cash0 -= need0;
+        b.cash1 -= need1;
+    }
+
+    // ================================================================ the session
+
+    // anyone can start one. the strategy gets the caller and decides whether to do anything for them
+    function run(uint32 id, bytes calldata data) external lock {
+        if (_liveSleeve(id).strategy == address(0)) revert BadRange();
+        uint160 p = _normal();
+        manager.unlock(abi.encode(A_SESSION, abi.encode(id, msg.sender, data, p)));
+    }
+
+    // the same session, started from inside a swap. only reachable by the hook's own gas capped delegatecall in
+    // afterSwap (its not on the router), so a revert anywhere in here undoes just the run.
+    // the manager is open and belongs to the swapper right now: we must leave it exactly as we found it
+    function autoRun(uint32 id, address swapper) external lock {
+        if (msg.sender != address(manager)) revert NotManager();
+        if (_liveSleeve(id).strategy == address(0)) revert BadRange();
+        uint256 open_ = manager.getNonzeroDeltaCount();
+        int256 d0 = manager.currencyDelta(swapper, C0);
+        int256 d1 = manager.currencyDelta(swapper, C1);
+        _session(id, address(this), "", _normal());
+        _flush();
+        // nothing new owed by or to anyone, nothing added to the swapper's account (a gift would break their
+        // settlement too), and no half finished payment left behind
+        if (
+            manager.getNonzeroDeltaCount() != open_ || manager.currencyDelta(swapper, C0) != d0
+                || manager.currencyDelta(swapper, C1) != d1 || !manager.getSyncedCurrency().isAddressZero()
+        ) revert Untidy();
+    }
+
+    function _gate() internal view returns (Sleeve storage s) {
+        if (operator == address(0) || msg.sender != operator) revert NoSession();
+        if (_poolDev(sRef) > SESSION_DEV) revert Deviation();
+        return sleeves[openId];
+    }
+
+    // add (dL > 0), remove (dL < 0) or just collect (dL = 0) on [lo, hi]. returns the principal moved, + is to us
+    function lp(int24 lo, int24 hi, int256 dL) external returns (int256 got0, int256 got1) {
+        Sleeve storage s = _gate();
+        uint256 f0;
+        uint256 f1;
+        (got0, got1, f0, f1) = _changeRange(s, lo, hi, dL);
+        sNet0 += got0;
+        sNet1 += got1;
+        sFee0 += int256(f0);
+        sFee1 += int256(f1);
+    }
+
+    function swap(bool zeroForOne, int256 amountSpecified, uint160 priceLimit)
+        external
+        returns (int256 got0, int256 got1)
+    {
+        _gate();
+        BalanceDelta d = manager.swap(_key(), IPoolManager.SwapParams(zeroForOne, amountSpecified, priceLimit), "");
+        got0 = d.amount0();
+        got1 = d.amount1();
+        sNet0 += got0;
+        sNet1 += got1;
+        if (_poolDev(sRef) > SESSION_DEV) revert Deviation();
+    }
+
+    // ================================================================ inside the unlock
+
+    function onUnlock(uint8 act, bytes calldata p) external returns (bytes memory) {
+        if (act == A_SESSION) {
+            (uint32 id, address caller, bytes memory data, uint160 ref) =
+                abi.decode(p, (uint32, address, bytes, uint160));
+            _session(id, caller, data, ref);
+        }
+        else if (act == A_FUND) _doFund(p);
+        else _doDeleverage(p);
+        return "";
+    }
+
     function _doFund(bytes calldata pl) internal {
         (uint32 id, uint256 value1, uint160 p) = abi.decode(pl, (uint32, uint256, uint160));
         Sleeve storage s = sleeves[id];
@@ -180,5 +325,70 @@ contract LogicSleeves is CanaryBase {
         }
         _setExposure(s, p);
         _flush();
+    }
+
+    function _session(uint32 id, address caller, bytes memory data, uint160 p) internal {
+        if (_poolDev(p) > SESSION_DEV) revert Deviation();
+        Sleeve storage s = sleeves[id];
+        (uint256 before,) = _sleeveValue(s, p);
+        _mark(s, p);
+
+        sRef = p;
+        openId = id;
+        sNet0 = 0;
+        sNet1 = 0;
+        sFee0 = 0;
+        sFee1 = 0;
+        operator = s.strategy;
+        ICanaryStrategy(s.strategy).onSession(id, caller, data);
+        operator = address(0);
+        openId = 0;
+
+        uint256 after_ = _endSession(s, p, before);
+        emit Session(id, caller, before, after_);
+    }
+
+    function _endSession(Sleeve storage s, uint160 p, uint256 before) internal returns (uint256 after_) {
+        // anyone can pay INTO our account with the manager (settleFor). money like that is not the sleeve's doing,
+        // so the books must match what our own calls moved, to the wei
+        if (
+            manager.currencyDelta(address(this), C0) != sNet0 + sFee0
+                || manager.currencyDelta(address(this), C1) != sNet1 + sFee1
+        ) revert ForeignDelta();
+
+        // the one spending rule
+        int256 i0 = int256(s.idle0) + sNet0;
+        int256 i1 = int256(s.idle1) + sNet1;
+        if (i0 < 0 || i1 < 0) revert Overspent();
+        s.idle0 = uint256(i0);
+        s.idle1 = uint256(i1);
+        _flush();
+
+        if (_poolDev(p) > SESSION_DEV) revert Deviation();
+        (after_,) = _sleeveValue(s, p);
+        if (after_ < before) {
+            // one budget per epoch, shared by every session
+            uint256 used = s.lossUsed + (before - after_);
+            uint256 limit = FullMath.mulDiv(s.v0, LEAK, WAD);
+            if (used > limit) revert Leaked(used, limit);
+            s.lossUsed = used;
+        }
+        (uint256 pv,) = _principal(s, p);
+        uint256 cap = _positionCap(s, _bookNav(s.book, p), p);
+        if (pv > cap) revert OverCap(pv, cap);
+        _setExposure(s, p);
+    }
+
+    function _doDeleverage(bytes calldata pl) internal {
+        (uint32 id, uint160 p) = abi.decode(pl, (uint32, uint160));
+        Sleeve storage s = sleeves[id];
+        if (s.ranges.length == 0) revert NotActive();
+        if (p == 0) p = s.mark;
+        _collectSleeve(s);
+        _mark(s, p);
+        _unwind(s, 1, 1);
+        _setExposure(s, p);
+        _flush();
+        emit Deleveraged(id);
     }
 }
