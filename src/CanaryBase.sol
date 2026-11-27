@@ -59,9 +59,15 @@ abstract contract CanaryBase is ICanaryTypes {
 
     uint8 internal constant A_FUND = 4;
 
+    uint8 internal constant A_CLOSE = 5;
+
     uint8 internal constant A_SESSION = 6;
 
     uint8 internal constant A_DELEVERAGE = 7;
+
+    uint8 internal constant A_POKE = 8;
+
+    uint8 internal constant A_STOP = 9;
 
     IPoolManager public immutable manager;
 
@@ -290,9 +296,15 @@ abstract contract CanaryBase is ICanaryTypes {
 
     event SleeveOpened(uint32 indexed id, uint8 indexed book, address indexed curator, address strategy);
 
+    event SleeveClosed(uint32 indexed id);
+
     event Session(uint32 indexed id, address indexed caller, uint256 valueBefore, uint256 valueAfter);
 
+    event Stopped(uint32 indexed id);
+
     event Deleveraged(uint32 indexed id);
+
+    event Poked(uint256 indexed epoch, address indexed by);
 
     event FeeCharged(uint32 indexed id, uint256 feeValue, uint256 feeUnits);
 
@@ -304,9 +316,13 @@ abstract contract CanaryBase is ICanaryTypes {
 
     event FeeDebtPaid(uint32 indexed id, uint256 value);
 
+    event BondSlashed(uint32 indexed id, uint256 slashed, uint256 forgiven);
+
     event AutoSet(uint32 indexed id, int24 trigger, uint32 cooldown);
 
     event AutoAllowed(address indexed strategy, bool allowed);
+
+    event Parked(uint32 indexed id, address indexed vault, uint256 shares);
 
     constructor(IPoolManager manager_, Currency c0, Currency c1, uint24 fee, int24 spacing, IRefOracle oracle_, address admin_, Config memory cfg) {
         manager = manager_;
