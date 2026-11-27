@@ -42,6 +42,8 @@ abstract contract CanaryBase is ICanaryTypes {
 
     uint256 internal constant WAD = 1e18;
 
+    uint256 internal constant Q96 = 1 << 96;
+
     // what runs inside the manager's unlock
     uint8 internal constant A_BOOT = 0;
 
@@ -50,6 +52,8 @@ abstract contract CanaryBase is ICanaryTypes {
     uint8 internal constant A_EXIT = 2;
 
     uint8 internal constant A_REFILL = 3;
+
+    uint8 internal constant A_FUND = 4;
 
     IPoolManager public immutable manager;
 
@@ -137,9 +141,45 @@ abstract contract CanaryBase is ICanaryTypes {
 
     mapping(uint8 => mapping(address => uint256)) public unitsOf;
 
+    uint32 public nextId;
+
     uint32[] internal live; // ids of the open sleeves, at most MAX_LIVE
 
     mapping(uint32 => Sleeve) internal sleeves;
+
+    uint256 public bondTotal;
+
+    // automatic runs: a swap triggers the same session run() would
+    mapping(uint32 => AutoRule) public autoRule;
+
+    // only these strategies may run inside somebody elses swap. there the manager is already open, so a strategy
+    // can reach it directly. the checks around the run catch the obvious damage, review has to catch the rest
+    mapping(address => bool) public autoAllowed;
+
+    // sleeves with a rule on, in no order. a swap looks at ONE of them, picked by the block number, so it costs the
+    // same with one or five. empty = one sload for all of this
+    uint32[] internal autoIds;
+
+    mapping(uint32 => uint256) internal autoPos; // index in autoIds, plus one
+
+    function _autoOn(uint32 id) internal {
+        if (autoPos[id] != 0) return;
+        autoIds.push(id);
+        autoPos[id] = autoIds.length;
+    }
+
+    function _autoOff(uint32 id) internal {
+        uint256 pos = autoPos[id];
+        if (pos == 0) return;
+        uint32 last = autoIds[autoIds.length - 1];
+        autoIds[pos - 1] = last;
+        autoPos[last] = pos;
+        autoIds.pop();
+        delete autoPos[id];
+        delete autoRule[id];
+    }
+
+    uint32 internal constant AUTO_MIN_COOLDOWN = 60;
 
     // approved receipts sit in fixed slots, one bit each, so a free slot and "which ones has this book got parked"
     // are bit lookups. only retired when nobody is owed its shares, so shares stay reachable
@@ -160,6 +200,8 @@ abstract contract CanaryBase is ICanaryTypes {
 
     error NotAdmin();
 
+    error NotCurator();
+
     error TooMany();
 
     error BadRange();
@@ -167,6 +209,8 @@ abstract contract CanaryBase is ICanaryTypes {
     error NotNormal();
 
     error Locked();
+
+    error OverCap(uint256 value, uint256 allowed);
 
     error ZeroShares();
 
@@ -178,6 +222,12 @@ abstract contract CanaryBase is ICanaryTypes {
 
     error Slippage();
 
+    error NotActive();
+
+    error BondTooSmall();
+
+    error BondLocked();
+
     error NoReserve();
 
     error TransferFailed();
@@ -185,6 +235,12 @@ abstract contract CanaryBase is ICanaryTypes {
     event Deposit(uint8 indexed book, address indexed to, uint256 units, uint256 paid0, uint256 paid1);
 
     event Exit(uint8 indexed book, address indexed owner, address to, uint256 units);
+
+    event SleeveOpened(uint32 indexed id, uint8 indexed book, address indexed curator, address strategy);
+
+    event AutoSet(uint32 indexed id, int24 trigger, uint32 cooldown);
+
+    event AutoAllowed(address indexed strategy, bool allowed);
 
     constructor(IPoolManager manager_, Currency c0, Currency c1, uint24 fee, int24 spacing, IRefOracle oracle_, address admin_, Config memory cfg) {
         manager = manager_;
@@ -352,6 +408,91 @@ abstract contract CanaryBase is ICanaryTypes {
         s.ranges.push(Range(lo, hi, uint256(dl).toUint128()));
     }
 
+    // ---- valuation, always at the reference price
+
+    function _val(uint256 a0, uint256 a1, uint160 p) internal pure returns (uint256) {
+        return FullMath.mulDiv(FullMath.mulDiv(a0, p, Q96), p, Q96) + a1;
+    }
+
+    function _rangeValue(uint128 L, int24 lo, int24 hi, uint160 p) internal pure returns (uint256 v, uint256 t0) {
+        return Score.valueAtR(L, TickMath.getSqrtPriceAtTick(lo), TickMath.getSqrtPriceAtTick(hi), p);
+    }
+
+    // positions only, no fees and no idle
+    function _principal(Sleeve storage s, uint160 p) internal view returns (uint256 v, uint256 t0) {
+        uint256 n = s.ranges.length;
+        for (uint256 i; i < n; ++i) {
+            Range memory r = s.ranges[i];
+            (uint256 vi, uint256 ti) = _rangeValue(r.L, r.lo, r.hi, p);
+            v += vi;
+            t0 += ti;
+        }
+    }
+
+    function _feesSince(uint128 L, int24 lo, int24 hi, uint256 g0, uint256 g1) internal view returns (uint256, uint256) {
+        (uint256 in0, uint256 in1) = manager.getFeeGrowthInside(_pid(), lo, hi);
+        uint256 d0;
+        uint256 d1;
+        unchecked {
+            d0 = in0 - g0; // fee growth wraps by design
+            d1 = in1 - g1;
+        }
+        return (FullMath.mulDiv(d0, L, FixedPoint128.Q128), FullMath.mulDiv(d1, L, FixedPoint128.Q128));
+    }
+
+    // everything the score looks at: positions + their uncollected fees + credit + idle. also its token0 part
+    function _sleeveValue(Sleeve storage s, uint160 p) internal view returns (uint256 v, uint256 t0) {
+        (v, t0) = _principal(s, p);
+        uint256 a0 = s.credit0 + s.idle0;
+        uint256 a1 = s.credit1 + s.idle1;
+        uint256 n = s.ranges.length;
+        for (uint256 i; i < n; ++i) {
+            Range memory r = s.ranges[i];
+            (, uint256 last0, uint256 last1) = manager.getPositionInfo(_pid(), address(this), r.lo, r.hi, _ssalt(s.id));
+            (uint256 f0, uint256 f1) = _feesSince(r.L, r.lo, r.hi, last0, last1);
+            a0 += f0;
+            a1 += f1;
+        }
+        uint256 x = _val(a0, 0, p);
+        // a scored outside position is part of the sleeve, at its last mark (0 for everything else)
+        return (v + x + a1 + outside[s.id].mark, t0 + x);
+    }
+
+    // what the sleeve holds that belongs to it right now (credit already sits in book cash, so it is not counted)
+    function _holdings(Sleeve storage s, uint160 p) internal view returns (uint256) {
+        (uint256 v,) = _principal(s, p);
+        return v + _val(s.idle0, s.idle1, p);
+    }
+
+    function _bookNav(uint8 book, uint160 p) internal view returns (uint256 nav) {
+        Book storage k = books[book];
+        nav = _val(k.cash0, k.cash1, p);
+        if (k.reserveL != 0) {
+            (uint256 rv,) = Score.valueAtR(k.reserveL, sqrtMin, sqrtMax, p);
+            nav += rv;
+        }
+        uint256 n = live.length;
+        for (uint256 i; i < n; ++i) {
+            Sleeve storage s = sleeves[live[i]];
+            if (s.book == book) nav += _holdings(s, p);
+        }
+    }
+
+    // ---- score baseline. these two are the only places it changes
+
+    // book the exposure pnl so far at price p, then remember the exposure the sleeve has from here on
+    function _mark(Sleeve storage s, uint160 p) internal {
+        s.carry += Score.exposurePnlSigned(s.token0Value, Score.priceRatio(p, s.mark));
+        s.mark = p;
+    }
+
+    function _setExposure(Sleeve storage s, uint160 p) internal {
+        (, uint256 t0) = _sleeveValue(s, p);
+        int256 e = outside[s.id].exp0; // negative for a short or a borrow, which is what lets a hedge net out
+        int256 ev = e >= 0 ? int256(_val(uint256(e), 0, p)) : -int256(_val(uint256(-e), 0, p));
+        s.token0Value = int256(t0) + ev;
+    }
+
     // money moved in or out. scale the baseline by num/den so the return so far does not change: flows are never a
     // gain or a loss. this one is for fund/release/shrink, where num/den = value after / value before and the fee
     // credit already earned stays as it is
@@ -373,6 +514,25 @@ abstract contract CanaryBase is ICanaryTypes {
 
     function _scaleInt(int256 a, uint256 num, uint256 den) private pure returns (int256) {
         return a >= 0 ? int256(FullMath.mulDiv(uint256(a), num, den)) : -int256(FullMath.mulDiv(uint256(-a), num, den));
+    }
+
+    // ---- stress cap, relative to the sleeve's own book
+
+    // what wealth alone allows it to hold: w0 * W of the book
+    function _wealthCap(uint256 w, uint256 nav) internal view returns (uint256) {
+        return FullMath.mulDiv(FullMath.mulDiv(W0, w, WAD), nav, WAD);
+    }
+
+    // ---- money out in vaults, always at COST
+
+    function _sleeveOutside(uint32 id, uint160 p) internal view returns (uint256) {
+        Outside storage o = outside[id];
+        return o.shares == 0 ? 0 : _val(o.cost0, o.cost1, p);
+    }
+
+    // what a book's open sleeves have out. NOT part of _bookNav: caps treat it as if it might all be gone
+    function _bookOutside(uint8 book, uint160 p) internal view returns (uint256) {
+        return _val(books[book].out0, books[book].out1, p);
     }
 
     function _park(uint8 book, address vault, uint256 sh) internal {
@@ -443,5 +603,10 @@ abstract contract CanaryBase is ICanaryTypes {
         Mode m;
         (p,, m) = _syncMode();
         if (m != Mode.Normal) revert NotNormal();
+    }
+
+    function _liveSleeve(uint32 id) internal view returns (Sleeve storage s) {
+        s = sleeves[id];
+        if (!s.active) revert NotActive();
     }
 }
