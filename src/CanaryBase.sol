@@ -205,13 +205,24 @@ abstract contract CanaryBase is ICanaryTypes {
 
     uint32 internal constant AUTO_MIN_COOLDOWN = 60;
 
+    // outside receipts (see LogicOutside). their SHARES are what a sleeve holds, so a leaver can always be handed
+    // their part, whether or not the other side can pay right now. that only holds if the shares can be transferred
+    // freely: the admin must not approve a receipt that can gate or freeze transfers
+    mapping(address => uint8) public receiptSide; // 0 never approved, 1 / 2 vault of token0 / token1, 3 pair
+
+    mapping(address => bool) public lendOpen; // new money allowed in. getting out never depends on this
+
     // approved receipts sit in fixed slots, one bit each, so a free slot and "which ones has this book got parked"
     // are bit lookups. only retired when nobody is owed its shares, so shares stay reachable
     address[MAX_RECEIPTS] internal receipts;
 
     mapping(address => uint256) internal slotOf;
 
+    uint256 internal slotsUsed;
+
     mapping(address => uint256) public owed; // shares of a receipt owed to anyone: open sleeves and parked, all books
+
+    mapping(address => Scoring) public scoring;
 
     mapping(uint32 => Outside) internal outside;
 
@@ -290,6 +301,12 @@ abstract contract CanaryBase is ICanaryTypes {
 
     error TransferFailed();
 
+    error StillHeld(); // a receipt with shares still owed to someone cant be retired
+
+    error Quote(uint256 got0, uint256 got1); // how a trial redemption hands its result back
+
+    event ScoringSet(address indexed vault, bool on, bool reports, uint16 hurdleBps);
+
     event Deposit(uint8 indexed book, address indexed to, uint256 units, uint256 paid0, uint256 paid1);
 
     event Exit(uint8 indexed book, address indexed owner, address to, uint256 units);
@@ -310,6 +327,8 @@ abstract contract CanaryBase is ICanaryTypes {
 
     event FeeClawed(uint32 indexed id, uint256 unitsBurned);
 
+    event FeeReleased(uint32 indexed id, uint256 units);
+
     event FeeSeized(uint32 indexed id, uint256 units);
 
     event FeeDebt(uint32 indexed id, uint256 value);
@@ -321,6 +340,12 @@ abstract contract CanaryBase is ICanaryTypes {
     event AutoSet(uint32 indexed id, int24 trigger, uint32 cooldown);
 
     event AutoAllowed(address indexed strategy, bool allowed);
+
+    event ReceiptSet(address indexed vault, bool open);
+
+    event Lent(uint32 indexed id, address indexed vault, uint256 spent0, uint256 spent1, uint256 shares);
+
+    event Redeemed(uint32 indexed id, uint256 shares, uint256 got0, uint256 got1);
 
     event Parked(uint32 indexed id, address indexed vault, uint256 shares);
 
