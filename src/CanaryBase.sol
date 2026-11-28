@@ -23,9 +23,7 @@ import "./lib/Types.sol";
 
 interface IERC20Min {
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
-
     function transfer(address to, uint256 amount) external returns (bool);
-
     function balanceOf(address who) external view returns (uint256);
 }
 
@@ -33,157 +31,93 @@ interface IERC20Min {
 // see one storage and address(this) is always the hook. the split exists only because of the 24kb limit
 abstract contract CanaryBase is ICanaryTypes {
     using StateLibrary for IPoolManager;
-
     using TransientStateLibrary for IPoolManager;
-
     using PoolIdLibrary for PoolKey;
-
     using SafeCast for uint256;
 
     uint256 internal constant WAD = 1e18;
-
     uint128 internal constant UNIT_L = 1e24; // size of the virtual benchmark positions, only ratios matter
-
     uint256 internal constant Q96 = 1 << 96;
-
     bytes32 internal constant BENCH_SALT = keccak256("canary.bench");
 
     // what runs inside the manager's unlock
     uint8 internal constant A_BOOT = 0;
-
     uint8 internal constant A_DEPOSIT = 1;
-
     uint8 internal constant A_EXIT = 2;
-
     uint8 internal constant A_REFILL = 3;
-
     uint8 internal constant A_FUND = 4;
-
     uint8 internal constant A_CLOSE = 5;
-
     uint8 internal constant A_SESSION = 6;
-
     uint8 internal constant A_DELEVERAGE = 7;
-
     uint8 internal constant A_POKE = 8;
-
     uint8 internal constant A_STOP = 9;
 
     IPoolManager public immutable manager;
-
     IRefOracle public immutable oracle;
-
     address public immutable admin;
-
     uint256 internal immutable W0;
-
     uint256 internal immutable M_CAP;
-
     uint256 internal immutable B;
-
     uint256 internal immutable STRESS_SHARE;
-
     uint256 internal immutable SQ_UP;
-
     uint256 internal immutable SQ_DN;
-
     uint256 internal immutable MAX_AGE;
-
     uint256 internal immutable TAU;
-
     uint256 internal immutable FREEZE_AFTER;
-
     uint256 internal immutable MIN_BOND;
-
     uint256 internal immutable LEAK;
-
     uint256 internal immutable BOND_NOTICE;
-
     uint256 internal immutable POKE_GATE;
-
     uint256 internal immutable POKE_BACKSTOP;
-
     uint256 internal immutable POKE_COOLDOWN;
-
     uint256 internal immutable POKE_REWARD_BPS;
-
     uint256 internal immutable FEE_PHI;
-
     uint256 internal immutable VEST_SECS;
-
     uint256 internal immutable SESSION_DEV;
-
     uint24 internal immutable BASE_FEE;
-
     uint24 internal immutable CAP_FEE;
-
     uint256 internal immutable ALPHA;
-
     int24 internal immutable BAND0;
-
     int24 internal immutable BAND1;
-
     int24 internal immutable BAND2;
-
     Currency internal immutable C0;
-
     Currency internal immutable C1;
-
     uint24 internal immutable FEE_FLAG;
-
     int24 internal immutable SPACING;
-
     uint160 internal immutable sqrtMin;
-
     uint160 internal immutable sqrtMax;
-
     int24 internal immutable RES_LO; // reserve = full range
-
     int24 internal immutable RES_HI;
 
     // ---- storage
 
     PoolId internal pidS;
-
+    address internal selfHook;
     Mode public mode;
-
     uint256 public degradedSince;
-
     uint256 public epoch;
-
     uint256 public lastPoke;
-
     uint256 public lastRound;
 
     uint8 public bookCount;
-
     mapping(uint8 => Book) internal books;
-
     mapping(uint8 => mapping(address => uint256)) public unitsOf;
 
     uint32 public nextId;
-
     uint32[] internal live; // ids of the open sleeves, at most MAX_LIVE
-
     mapping(uint32 => Sleeve) internal sleeves;
-
     mapping(uint32 => Tranche[]) internal tr;
-
     mapping(uint32 => uint256) internal trHead;
-
     uint256 public bondTotal;
 
     // automatic runs: a swap triggers the same session run() would
     mapping(uint32 => AutoRule) public autoRule;
-
     // only these strategies may run inside somebody elses swap. there the manager is already open, so a strategy
     // can reach it directly. the checks around the run catch the obvious damage, review has to catch the rest
     mapping(address => bool) public autoAllowed;
-
     // sleeves with a rule on, in no order. a swap looks at ONE of them, picked by the block number, so it costs the
     // same with one or five. empty = one sload for all of this
     uint32[] internal autoIds;
-
     mapping(uint32 => uint256) internal autoPos; // index in autoIds, plus one
 
     function _autoOn(uint32 id) internal {
@@ -203,150 +137,97 @@ abstract contract CanaryBase is ICanaryTypes {
         delete autoRule[id];
     }
 
+    uint256 internal constant AUTO_GAS = 900_000; // the most a run may use
+    uint256 internal constant AUTO_SPARE = 120_000; // left over so the swap itself can always finish
     uint32 internal constant AUTO_MIN_COOLDOWN = 60;
 
     // outside receipts (see LogicOutside). their SHARES are what a sleeve holds, so a leaver can always be handed
     // their part, whether or not the other side can pay right now. that only holds if the shares can be transferred
     // freely: the admin must not approve a receipt that can gate or freeze transfers
     mapping(address => uint8) public receiptSide; // 0 never approved, 1 / 2 vault of token0 / token1, 3 pair
-
     mapping(address => bool) public lendOpen; // new money allowed in. getting out never depends on this
-
     // approved receipts sit in fixed slots, one bit each, so a free slot and "which ones has this book got parked"
     // are bit lookups. only retired when nobody is owed its shares, so shares stay reachable
     address[MAX_RECEIPTS] internal receipts;
-
     mapping(address => uint256) internal slotOf;
-
     uint256 internal slotsUsed;
-
     mapping(address => uint256) public owed; // shares of a receipt owed to anyone: open sleeves and parked, all books
-
     mapping(address => Scoring) public scoring;
-
     mapping(uint32 => Outside) internal outside;
-
     mapping(uint8 => mapping(address => uint256)) public parked; // shares left to a book by closed sleeves
-
     mapping(uint8 => uint256) internal parkedBits; // slots a book has something parked in
 
     Bench internal bench;
-
     mapping(bytes32 => bool) internal keptRange; // ranges that hold a 1 wei position so their fee growth stays readable
+
+    bool public feeLive;
+    uint256 public liveAt;
+    uint128 internal _shadowVol; // one slot, a swap pays one sstore
+    uint128 internal _shadowExtra;
 
     // ---- the open session. all transient
     bool transient locked;
-
     address transient operator; // who may call lp/swap right now
-
     uint32 transient openId;
-
     int256 transient sNet0; // principal our own primitives moved
-
     int256 transient sNet1;
-
     int256 transient sFee0; // fees they pulled out on the way
-
     int256 transient sFee1;
-
     uint160 transient sRef; // reference price the session is held to
 
     error NotManager();
-
     error NotAdmin();
-
     error Untidy(); // an automatic run left the manager different from how it found it
-
     error NotCurator();
-
     error TooMany();
-
     error BadRange();
-
     error NotNormal();
-
+    error NoDonations();
     error Locked();
-
     error NoSession();
-
+    error InSession();
     error ForeignDelta();
-
     error Overspent();
-
     error Deviation();
-
     error OverCap(uint256 value, uint256 allowed);
-
     error ZeroShares();
-
     error BadShares();
-
     error NotBootstrapped();
-
     error AlreadyBootstrapped();
-
     error Slippage();
-
     error NotActive();
-
     error BondTooSmall();
-
     error BondLocked();
-
     error Leaked(uint256 used, uint256 limit);
-
     error NotDue();
-
     error NoReserve();
-
     error TransferFailed();
-
     error StillHeld(); // a receipt with shares still owed to someone cant be retired
-
     error Quote(uint256 got0, uint256 got1); // how a trial redemption hands its result back
-
     event ScoringSet(address indexed vault, bool on, bool reports, uint16 hurdleBps);
 
     event Deposit(uint8 indexed book, address indexed to, uint256 units, uint256 paid0, uint256 paid1);
-
     event Exit(uint8 indexed book, address indexed owner, address to, uint256 units);
-
     event SleeveOpened(uint32 indexed id, uint8 indexed book, address indexed curator, address strategy);
-
     event SleeveClosed(uint32 indexed id);
-
     event Session(uint32 indexed id, address indexed caller, uint256 valueBefore, uint256 valueAfter);
-
     event Stopped(uint32 indexed id);
-
     event Deleveraged(uint32 indexed id);
-
     event Poked(uint256 indexed epoch, address indexed by);
-
     event FeeCharged(uint32 indexed id, uint256 feeValue, uint256 feeUnits);
-
     event FeeClawed(uint32 indexed id, uint256 unitsBurned);
-
     event FeeReleased(uint32 indexed id, uint256 units);
-
     event FeeSeized(uint32 indexed id, uint256 units);
-
     event FeeDebt(uint32 indexed id, uint256 value);
-
     event FeeDebtPaid(uint32 indexed id, uint256 value);
-
     event BondSlashed(uint32 indexed id, uint256 slashed, uint256 forgiven);
-
+    event FeeMode(bool live);
     event AutoSet(uint32 indexed id, int24 trigger, uint32 cooldown);
-
     event AutoAllowed(address indexed strategy, bool allowed);
-
+    event AutoRan(uint32 indexed id, bool ok);
     event ReceiptSet(address indexed vault, bool open);
-
     event Lent(uint32 indexed id, address indexed vault, uint256 spent0, uint256 spent1, uint256 shares);
-
     event Redeemed(uint32 indexed id, uint256 shares, uint256 got0, uint256 got1);
-
     event Parked(uint32 indexed id, address indexed vault, uint256 shares);
 
     constructor(IPoolManager manager_, Currency c0, Currency c1, uint24 fee, int24 spacing, IRefOracle oracle_, address admin_, Config memory cfg) {
