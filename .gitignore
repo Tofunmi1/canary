@@ -5,3 +5,8 @@ broadcast/
 __pycache__/
 *.pyc
 .env
+
+# lab output; the raw days are fetched by test/lab/data/fetch.py
+test/lab/last_*.json
+test/lab/reports/
+test/lab/data/raw/
