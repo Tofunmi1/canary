@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# written by script/Local.s.sol: the addresses of whatever local chain is running
+public/data/local.json

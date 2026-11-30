@@ -1,0 +1,454 @@
+/* two places: the SURFACE (canary yellow, daylight: what happened, to the money) and UNDERGROUND (slate: the
+   strategies at their depth). the line between them is the ground */
+:root {
+  --canary: #ffd21f;
+  --ink: #142428;
+  --rock: #142428;
+  --seam: #1a2e33;
+  --cage: #1d343a;
+  --rule: #2c474d;
+  --chalk: #eef3ef;
+  --dust: #9fb5b4;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--rock);
+  color: var(--chalk);
+  font: 15px/1.55 "Archivo Variable", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 2px;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+/* ---------------------------------------------------------------- surface */
+.surface {
+  background: var(--canary);
+  color: var(--ink);
+  padding: 20px clamp(16px, 4vw, 56px) 22px;
+  border-bottom: 6px solid #0b1618; /* the ground */
+}
+.mast {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+}
+.wordmark {
+  font-size: 28px;
+  font-weight: 900;
+  font-stretch: 125%;
+  letter-spacing: 0.01em;
+}
+.mast p {
+  max-width: 48ch;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.mast label {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+select {
+  background: transparent;
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  padding: 6px 10px;
+  font-weight: 600;
+}
+h1 {
+  margin-top: 30px;
+  max-width: 26ch;
+  font-size: clamp(30px, 4.2vw, 54px);
+  line-height: 1.04;
+  font-weight: 800;
+  font-stretch: 108%;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.money-line {
+  margin-top: 12px;
+  font-size: clamp(16px, 1.7vw, 20px);
+  font-weight: 500;
+}
+.clockbar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 24px;
+}
+.clockbar button {
+  background: var(--ink);
+  color: var(--canary);
+  border: 0;
+  border-radius: 2px;
+  padding: 11px 22px;
+  min-width: 150px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.clockbar input {
+  flex: 1;
+  min-width: 100px;
+  accent-color: var(--ink);
+}
+.clockbar output {
+  font-size: 22px;
+  font-weight: 800;
+  font-stretch: 75%;
+  line-height: 1.1;
+  text-align: right;
+}
+.clockbar output small {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* ---------------------------------------------------------------- the shaft */
+main {
+  padding: 0 clamp(16px, 4vw, 56px);
+}
+.shaft svg {
+  display: block;
+  overflow: visible;
+}
+.stratum {
+  fill: var(--seam);
+}
+.depth,
+.hour,
+.axis {
+  fill: var(--dust);
+  font-size: 12px;
+  font-stretch: 80%;
+}
+.depth {
+  text-anchor: end;
+}
+.start {
+  stroke: var(--canary);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 5;
+}
+.start-label {
+  fill: var(--canary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.rope-trace {
+  fill: none;
+  stroke-width: 1.75;
+  opacity: 0.55;
+}
+.rope-trace.on {
+  stroke-width: 3;
+  opacity: 1;
+}
+.check {
+  cursor: pointer;
+}
+.halo {
+  fill: none;
+  stroke: var(--canary);
+  stroke-width: 2;
+}
+.lift {
+  cursor: pointer;
+}
+.well {
+  fill: #0e1b1e;
+  opacity: 0.62;
+}
+.lift.on .well {
+  stroke: var(--canary);
+  stroke-width: 1.5;
+  opacity: 0.9;
+}
+.cable {
+  stroke: var(--dust);
+  stroke-width: 2;
+}
+.cage {
+  transition: transform 0.25s ease-out;
+}
+.cage text {
+  fill: var(--chalk);
+  text-anchor: middle;
+}
+.cage-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  font-stretch: 85%;
+}
+.cage-money {
+  font-size: 23px;
+  font-weight: 800;
+  font-stretch: 78%;
+}
+.cage .cage-share {
+  fill: var(--dust);
+  font-size: 11px;
+}
+.axis-note {
+  padding: 6px 0 0;
+  color: var(--dust);
+  font-size: 13px;
+}
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  padding: 6px 0 0;
+  color: var(--dust);
+  font-size: 13px;
+}
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  border: 2px solid var(--chalk);
+}
+.dot.filled {
+  background: var(--chalk);
+}
+.dot.white {
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--dust);
+}
+
+/* strategy tags, like the numbered checks miners hung on the board */
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 44px;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 14px;
+}
+.tags button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: 0;
+  padding: 4px 14px 4px 4px;
+  border-radius: 999px;
+  color: var(--dust);
+  font-weight: 600;
+  cursor: pointer;
+}
+.tags i {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 3px solid;
+  border-radius: 50%;
+  font-style: normal;
+  font-weight: 800;
+  color: var(--chalk);
+}
+.tags button.on {
+  background: var(--cage);
+  color: var(--chalk);
+}
+
+/* ---------------------------------------------------------------- evidence */
+h2 {
+  font-size: 24px;
+  font-weight: 750;
+  font-stretch: 108%;
+  letter-spacing: -0.005em;
+}
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 10px;
+}
+.inspection {
+  display: grid;
+  grid-template-columns: minmax(260px, 1.2fr) minmax(200px, 0.7fr) minmax(260px, 1fr);
+  gap: 24px 48px;
+  padding: 26px 0 34px;
+  border-bottom: 1px solid var(--rule);
+}
+.inspection p {
+  max-width: 56ch;
+}
+.inspection .when {
+  color: var(--dust);
+  margin: 2px 0 10px;
+}
+.inspection dl {
+  margin: 0;
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}
+.inspection dt {
+  color: var(--dust);
+  font-size: 13px;
+}
+.inspection dd {
+  margin: 0;
+  font-size: 20px;
+  font-stretch: 80%;
+}
+.inspection dd b {
+  font-size: 28px;
+}
+.rule p {
+  color: var(--dust);
+  font-size: 13.5px;
+}
+.rule span {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+.rule button {
+  background: transparent;
+  border: 1.5px solid var(--rule);
+  border-radius: 2px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+.rule button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.field,
+.gaps {
+  padding: 34px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.field > p,
+.gaps > p {
+  max-width: 74ch;
+  margin: 4px 0 18px;
+  color: var(--dust);
+}
+.field-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 32px;
+}
+svg {
+  display: block;
+}
+.grid {
+  stroke: var(--rule);
+}
+.price {
+  fill: none;
+  stroke: var(--chalk);
+  stroke-width: 2;
+}
+.price-now {
+  fill: var(--canary);
+}
+.log h3 {
+  font-size: 22px;
+  font-stretch: 80%;
+}
+.log ol {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  max-height: 290px;
+  overflow: auto;
+  font-size: 13.5px;
+}
+.log li {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--rule);
+}
+.log time {
+  color: var(--dust);
+}
+.log li.refused {
+  color: #ff9d8a;
+}
+.level {
+  stroke: var(--canary);
+  stroke-width: 1.5;
+}
+.vs-full,
+.vs-hold {
+  fill: none;
+  stroke: var(--chalk);
+  stroke-width: 2.25;
+}
+.vs-hold {
+  stroke: var(--dust);
+  stroke-dasharray: 6 4;
+}
+.end-value {
+  fill: var(--chalk);
+  font-size: 20px;
+  font-weight: 800;
+  font-stretch: 78%;
+}
+footer {
+  max-width: 90ch;
+  padding: 22px clamp(16px, 4vw, 56px) 40px;
+  color: var(--dust);
+  font-size: 13px;
+}
+.loading {
+  padding: 60px 24px;
+  text-align: center;
+}
+
+@media (max-width: 960px) {
+  .inspection,
+  .field-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mast label {
+    margin-left: 0;
+  }
+  .clockbar {
+    flex-wrap: wrap;
+  }
+  .clockbar input {
+    order: -1;
+    flex-basis: 100%;
+  }
+  .clockbar output {
+    margin-left: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cage {
+    transition: none;
+  }
+}

@@ -1,0 +1,204 @@
+/* the surface is yellow, the mine is slate. the first thing under the ground is the rule itself.
+   everything is scoped to .landing so none of the app's element rules leak either way */
+.landing {
+  --pad: clamp(16px, 6vw, 96px);
+  --wide: 1180px;
+}
+html:has(.landing) {
+  scroll-behavior: smooth;
+}
+.landing a {
+  color: inherit;
+}
+.landing main {
+  padding: 0;
+}
+.landing .l-surface,
+.landing .l-under,
+.landing .l-band,
+.landing .l-foot {
+  padding-left: max(var(--pad), (100% - var(--wide)) / 2);
+  padding-right: max(var(--pad), (100% - var(--wide)) / 2);
+}
+
+.l-surface {
+  background: var(--canary);
+  color: var(--ink);
+  padding-top: 20px;
+  padding-bottom: 34px;
+  border-bottom: 8px solid #0b1618; /* the ground */
+}
+.l-surface nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  font-weight: 600;
+}
+.landing nav a {
+  text-decoration: none;
+}
+.landing nav a:hover {
+  text-decoration: underline;
+}
+.landing .l-mark {
+  margin-right: auto;
+  font-size: 28px;
+  font-weight: 900;
+  font-stretch: 125%;
+}
+.landing .l-button {
+  display: inline-block;
+  padding: 11px 22px;
+  background: var(--ink);
+  color: var(--canary);
+  border-radius: 2px;
+  font-weight: 750;
+  text-decoration: none;
+}
+.landing .l-button.dark {
+  background: var(--canary);
+  color: var(--ink);
+}
+.landing .l-surface h1 {
+  max-width: 22ch;
+  margin-top: clamp(30px, 4vw, 48px);
+  font-size: clamp(36px, 4.6vw, 62px);
+  line-height: 0.98;
+  font-weight: 850;
+  font-stretch: 112%;
+  letter-spacing: -0.025em;
+}
+.l-surface > p {
+  max-width: 80ch;
+  margin-top: 16px;
+  font-size: clamp(16px, 1.5vw, 19px);
+  font-weight: 500;
+}
+
+/* ---------------------------------------------------------------- try the rule */
+.l-under {
+  padding-top: 28px;
+  padding-bottom: 44px;
+  border-bottom: 1px solid var(--rule);
+}
+.try {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 56px;
+}
+.landing h2 {
+  font-size: clamp(26px, 3vw, 38px);
+  line-height: 1.1;
+}
+.try-words > p {
+  margin-top: 8px;
+}
+.try-buttons {
+  display: grid;
+  gap: 8px;
+  margin-top: 20px;
+}
+.try-buttons button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 14px 18px;
+  text-align: left;
+  background: var(--cage);
+  border: 2px solid var(--rule);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.try-buttons button:hover:not(:disabled) {
+  border-color: var(--canary);
+}
+.try-buttons b {
+  font-size: 18px;
+}
+.try-buttons span {
+  color: var(--dust);
+}
+.try .try-said {
+  min-height: 1.6em;
+  margin-top: 16px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.try-reset {
+  margin-top: 8px;
+  padding: 6px 14px;
+  background: transparent;
+  border: 1.5px solid var(--rule);
+  border-radius: 2px;
+  cursor: pointer;
+}
+.try button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.try-small {
+  max-width: 56ch;
+  margin-top: 14px;
+  color: var(--dust);
+  font-size: 13.5px;
+}
+.try-now {
+  margin-bottom: 12px;
+}
+.try-now b {
+  margin-right: 6px;
+  font-size: clamp(44px, 5vw, 64px);
+  font-weight: 850;
+  font-stretch: 75%;
+}
+.try-well {
+  position: relative;
+  height: 300px;
+  margin-bottom: 44px;
+  background: #0e1b1e;
+  border-top: 4px solid var(--dust);
+}
+.try-start {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px dashed var(--canary);
+}
+.try-start span {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
+  color: var(--canary);
+  font-size: 13px;
+  font-weight: 650;
+}
+.try-cable {
+  position: absolute;
+  top: 0;
+  left: 58%;
+  width: 2px;
+  background: var(--dust);
+  transition: height 0.55s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.try-cage {
+  position: absolute;
+  left: calc(58% - 80px);
+  width: 160px;
+  padding: 14px 6px;
+  text-align: center;
+  font-weight: 750;
+  background: var(--canary);
+  color: var(--ink);
+  border-top: 8px solid var(--chalk);
+  transition: top 0.55s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.try-was {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--dust);
+}
