@@ -12,6 +12,8 @@ interface IAave {
     function supply(address asset, uint256 amount, address onBehalfOf, uint16 ref) external;
     function borrow(address asset, uint256 amount, uint256 mode, uint16 ref, address onBehalfOf) external;
     function getConfiguration(address asset) external view returns (uint256);
+    function getReserveAToken(address asset) external view returns (address);
+    function withdraw(address asset, uint256 amount, address to) external returns (uint256);
     function getUserAccountData(address u)
         external
         view
@@ -79,6 +81,31 @@ contract LabAaveForkTest is Test {
         uint256 standIn = (uint256(206) * 1e18) / (10_000 * 365); // day4: WETH borrow 2.06% a year
         console2.log("one day of interest, real vs stand in (1e18 = 100%):", realGrowth, standIn);
         assertApproxEqRel(realGrowth, standIn, 0.03e18);
+    }
+
+    // DEPOSIT side: what a day of lending really pays, and that it all comes back out
+    function _supplied(address asset, address aToken, uint256 amount, uint256 aprBps) internal {
+        deal(asset, address(this), amount);
+        IErc20(asset).approve(address(AAVE), amount);
+        AAVE.supply(asset, amount, address(this), 0);
+        uint256 a = IErc20(aToken).balanceOf(address(this));
+        vm.warp(vm.getBlockTimestamp() + 1 days);
+        uint256 b = IErc20(aToken).balanceOf(address(this));
+        uint256 real = ((b - a) * 1e18) / a;
+        uint256 standIn = (aprBps * 1e18) / (10_000 * 365);
+        console2.log("one day of DEPOSIT interest, real vs stand in (1e18 = 100%):", real, standIn);
+        assertApproxEqRel(real, standIn, 0.03e18);
+        uint256 got = AAVE.withdraw(asset, type(uint256).max, address(this));
+        assertEq(got, b);
+        assertGt(got, amount);
+    }
+
+    function test_depositInterestAndWithdrawMatch() public {
+        string memory u = vm.envOr("LAB_FORK_URL", string(""));
+        if (bytes(u).length == 0) return;
+        vm.createSelectFork(u, 26_089_600); // day4s first block: supply apr usdc 5.12%, weth 1.47%
+        _supplied(USDC, AAVE.getReserveAToken(USDC), 100_000e6, 512);
+        _supplied(WETH, AAVE.getReserveAToken(WETH), 40e18, 147);
     }
 
     function _priceNow() internal view returns (uint256) {

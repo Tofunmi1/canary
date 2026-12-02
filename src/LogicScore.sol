@@ -18,12 +18,12 @@ import "./lib/Types.sol";
 
 interface IMarks {
     function refreshMarks(uint32 id, uint160 p) external;
-    function openBench(uint160 p, uint8 payBook) external;
+    function openBench(uint160 p) external;
 }
 
 // scoring and everything that follows from it: poke, stop, close, the benchmark, fees.
-// one yardstick for everybody: the average of full range and a few standard ranges around the price the epoch opened
-// at. a sleeve is paid and grows only for what it made above that
+// one yardstick for everybody: the reserve, a full range position, which is where a sleeve's money would otherwise be.
+// a sleeve is paid and grows only for what it made above that, and never for more than it made
 contract LogicScore is CanaryBase {
     using StateLibrary for IPoolManager;
     using SafeCast for uint256;
@@ -113,19 +113,12 @@ contract LogicScore is CanaryBase {
             a0 += f0;
             a1 += f1;
         }
-        uint256 v = _val(a0, a1, p);
-        uint256 m = live.length;
-        for (uint256 i; i < m; ++i) {
-            Sleeve storage s = sleeves[live[i]];
-            uint256 r = s.ranges.length;
-            for (uint256 j; j < r; ++j) {
-                Range memory g = s.ranges[j];
-                (, uint256 l0, uint256 l1) = manager.getPositionInfo(_pid(), address(this), g.lo, g.hi, _ssalt(s.id));
-                (uint256 f0, uint256 f1) = _feesSince(g.L, g.lo, g.hi, l0, l1);
-                v += _val(f0, f1, p);
-            }
-        }
-        return v;
+        return _val(a0, a1, p) + _sumSleeves(ALL_BOOKS, _waitingOf, Look(p, 0, 0));
+    }
+
+    function _waitingOf(Sleeve storage s, Look memory x) private view returns (uint256) {
+        Seen memory o = _walkRanges(s, 0, 0, true);
+        return _val(o.fee0, o.fee1, x.p);
     }
 
     // ================================================================ poke
@@ -133,18 +126,16 @@ contract LogicScore is CanaryBase {
     function _doPoke(bytes calldata pl) internal {
         (address poker, uint160 p, bool noCredit) = abi.decode(pl, (address, uint160, bool));
         uint256 nb = bookCount;
-        uint256 n = live.length;
-        for (uint8 b; b < nb; ++b) {
-            _collectReserve(b);
-        }
-        for (uint256 i; i < n; ++i) {
-            _collectSleeve(sleeves[live[i]]);
-        }
+        Job memory j;
+        j.p = p;
+        j.noCredit = noCredit;
+        _eachSleeve(ALL_BOOKS, _collectStep, j);
 
-        // the poker's cut of what each book earned since the last poke
+        // collect each reserve, then the poker's cut of what the book earned since the last poke
         uint256 r0;
         uint256 r1;
         for (uint8 b; b < nb; ++b) {
+            _collectReserve(b);
             Book storage k = books[b];
             uint256 q0 = (k.bank0 * POKE_REWARD_BPS) / 10_000;
             uint256 q1 = (k.bank1 * POKE_REWARD_BPS) / 10_000;
@@ -160,21 +151,12 @@ contract LogicScore is CanaryBase {
 
         epoch++;
         if (bench.sqrtR != 0) {
-            int256 yard = _benchReturn(p); // once, the same for everybody
-            for (uint256 i; i < n; ++i) {
-                Sleeve storage s = sleeves[live[i]];
-                if (!s.fresh) _score(s, p, yard, noCredit);
-            }
+            (j.yard, j.full) = _benchReturn(p); // once, the same for everybody
+            _eachSleeve(ALL_BOOKS, _scoreStep, j); // everybody is scored before anybody is reopened
         }
-        // moving tokens inside a book does not change what it is worth, so each book is valued once
-        uint256[MAX_BOOKS] memory navs;
-        for (uint256 i; i < n; ++i) {
-            Sleeve storage s = sleeves[live[i]];
-            if (navs[s.book] == 0) navs[s.book] = _bookNav(s.book, p);
-            _reopen(s, p, navs[s.book]);
-        }
-        if (n == 0) bench.sqrtR = 0;
-        else IMarks(address(this)).openBench(p, sleeves[live[0]].book); // in LogicSleeves
+        _eachSleeve(ALL_BOOKS, _reopenStep, j);
+        if (live.length == 0) bench.sqrtR = 0;
+        else IMarks(address(this)).openBench(p); // in LogicSleeves
 
         _flush();
         _send(C0, poker, r0);
@@ -182,14 +164,25 @@ contract LogicScore is CanaryBase {
         emit Poked(epoch, poker);
     }
 
+    function _scoreStep(Sleeve storage s, Job memory j) private {
+        if (!s.fresh) _score(s, j.p, j.yard, j.full, j.noCredit);
+    }
+
+    // moving tokens inside a book does not change what it is worth, so each book is valued once
+    function _reopenStep(Sleeve storage s, Job memory j) private {
+        if (j.navs[s.book] == 0) j.navs[s.book] = _bookNav(s.book, j.p);
+        _reopen(s, j.p, j.navs[s.book]);
+    }
+
     function _doStop(bytes calldata pl) internal {
         (uint32 id, uint160 p) = abi.decode(pl, (uint32, uint160));
         Sleeve storage s = sleeves[id];
         if (s.fresh || bench.sqrtR == 0) revert NotDue();
         _collectSleeve(s);
-        int256 yard = _benchReturn(p);
-        if (_candidate(s, p) - _yardFor(s, yard) > -int256(B)) revert NotDue();
-        _score(s, p, yard, false);
+        (int256 yard, int256 full) = _benchReturn(p);
+        (int256 x,) = _excess(s, p, yard);
+        if (x > -int256(B)) revert NotDue();
+        _score(s, p, yard, full, false);
         _reopen(s, p, _bookNav(s.book, p));
         s.fresh = true;
         _flush();
@@ -200,8 +193,10 @@ contract LogicScore is CanaryBase {
         (uint32 id, uint160 p, bool noCredit) = abi.decode(pl, (uint32, uint160, bool));
         Sleeve storage s = sleeves[id];
         _collectSleeve(s);
-        if (p != 0 && !s.fresh && bench.sqrtR != 0) _score(s, p, _benchReturn(p), noCredit);
-        else if (p != 0 && s.cumG < s.peakG) _accrueFee(s, 0, p); // a clawback still waiting (vault shortfall)
+        if (p != 0 && !s.fresh && bench.sqrtR != 0) {
+            (int256 yard, int256 full) = _benchReturn(p);
+            _score(s, p, yard, full, noCredit);
+        } else if (p != 0 && s.cumG < s.peakG) _accrueFee(s, 0, p); // a clawback still waiting (vault shortfall)
         _unwind(s, 1, 1);
         books[s.book].cash0 += s.idle0;
         books[s.book].cash1 += s.idle1;
@@ -217,6 +212,20 @@ contract LogicScore is CanaryBase {
             books[s.book].cash1 += slash;
             emit BondSlashed(id, slash, s.debt - slash);
             s.debt = 0;
+        }
+        // the lease, settled at close. cumG is the dollars the sleeve is behind the passive benchmark over its whole
+        // life. a curator who traded the book's money away pays for it out of the bond instead of walking off with it.
+        // anything the bond cannot cover is forgiven and emitted, so the shortfall is never hidden.
+        if (s.cumG < 0) {
+            uint256 owed = uint256(-s.cumG);
+            uint256 slash = owed < s.bond ? owed : s.bond;
+            if (slash != 0) {
+                s.bond -= slash;
+                bondTotal -= slash;
+                books[s.book].cash1 += slash;
+            }
+            emit LeaseSettled(id, owed, slash, owed - slash);
+            s.cumG = 0;
         }
         Outside storage o = outside[id];
         if (o.shares != 0) {
@@ -238,24 +247,46 @@ contract LogicScore is CanaryBase {
 
     function _dropLive(uint32 id) internal {
         _autoOff(id);
-        uint256 n = live.length;
-        for (uint256 i; i < n; ++i) {
-            if (live[i] != id) continue;
-            live[i] = live[n - 1];
-            live.pop();
-            return;
-        }
+        uint256 pos = livePos[id];
+        uint32 last = live[live.length - 1];
+        live[pos - 1] = last;
+        livePos[last] = pos;
+        live.pop();
+        delete livePos[id];
     }
 
     // ================================================================ score
 
-    // return since the baseline, minus what the token0 exposure along the way explains
-    function _candidate(Sleeve storage s, uint160 p) internal view returns (int256) {
-        (uint256 v,) = _sleeveValue(s, p);
-        return Score.hedgedSegmentsSigned(s.v0, v, s.carry, s.token0Value, Score.priceRatio(p, s.mark));
+    // what counts for this epoch, price moves taken out: the WORSE of
+    //   h - yard   it beat the typical pool ranges
+    //   h          and still made money. losing less than the pool earns nothing
+    // v is the sleeves value now, handed back so the longer limit doesnt value it twice
+    function _excess(Sleeve storage s, uint160 p, int256 yard) internal view returns (int256 x, uint256 v) {
+        (v,) = _sleeveValue(s, p);
+        int256 h = Score.hedgedSegmentsSigned(s.v0, v, s.carry, s.token0Value, Score.priceRatio(p, s.mark));
+        x = h - _yardFor(s, yard);
+        // a gain only counts as far as it made money too. beating a losing reserve by doing nothing earns nothing
+        int256 made = h > 0 ? h : int256(0);
+        if (x > made) x = made;
     }
 
-    // the ranges are the yardstick for money that could have been in the pool. money out and marked has its own: the
+    // the longer limit. h takes price moves out, so it cant see a depositor left behind by the sleeve holding other
+    // tokens than the pool. this can: real return against full range, summed over about BEHIND_WINDOW seconds. more
+    // than BEHIND_PER_YEAR behind (for the time it covers) and there are no gains until its back. a fading sum, not a
+    // sharp window, so any epoch length works and it costs two slots
+    function _keepsUp(Sleeve storage s, uint256 v, int256 full) internal returns (bool) {
+        uint256 dt = block.timestamp - bench.openedAt;
+        uint256 den = BEHIND_WINDOW + dt;
+        int256 ret = int256(FullMath.mulDiv(v, WAD, s.v0)) - int256(WAD);
+        int256 sum = (s.lagSum * int256(BEHIND_WINDOW)) / int256(den) + ret - full;
+        uint256 secs = FullMath.mulDiv(s.lagTime, BEHIND_WINDOW, den) + dt;
+        s.lagSum = sum;
+        s.lagTime = secs;
+        if (BEHIND_PER_YEAR == type(uint256).max) return true;
+        return sum >= -int256(FullMath.mulDiv(BEHIND_PER_YEAR, secs, 365 days));
+    }
+
+    // the reserve is the yardstick for money that could have been in the pool. money out and marked has its own: the
     // required return, already taken off in carry. held against the ranges it would "beat" them every time the market
     // moved, by sitting still
     function _yardFor(Sleeve storage s, int256 yard) internal view returns (int256) {
@@ -263,15 +294,31 @@ contract LogicScore is CanaryBase {
         return away == 0 ? yard : (yard * int256(WAD - away)) / int256(WAD);
     }
 
-    function _score(Sleeve storage s, uint160 p, int256 yard, bool noCredit) internal {
-        int256 x = s.v0 == 0 ? int256(0) : _candidate(s, p) - _yardFor(s, yard);
+    function _score(Sleeve storage s, uint160 p, int256 yard, int256 full, bool noCredit) internal {
+        int256 x;
+        if (s.v0 != 0) {
+            uint256 v;
+            (x, v) = _excess(s, p, yard);
+            // counted first, so this epoch is in what it gets judged on. losses always count
+            if (!_keepsUp(s, v, full) && x > 0) x = 0;
+        }
         // degraded: losses count, gains dont. same while money is out and was NOT marked just now: we cant see how it
         // is doing, and a curator sitting on a loss out there must not be earning in here meanwhile
         Outside storage o = outside[s.id];
         if ((noCredit || (o.shares != 0 && o.markedAt != uint40(block.timestamp))) && x > 0) x = 0;
-        s.W = Wealth.step(s.W, x, B, s.c, M_CAP);
+        s.W = x > 0 ? Wealth.step(s.W, x, B, s.c, M_CAP) : _bad(s, x);
         emit EpochSettled(epoch, s.id, x, s.W, s.c);
         _accrueFee(s, x, p);
+    }
+
+    // anything but a gain. a bad score counts by the MOST that was in the pool, not just what was there at the open, and
+    // money given away in runs counts in full, whichever is lower. also at exactly 0: trading money away while the
+    // reserve loses even more must not be free. never higher than c alone would give
+    function _bad(Sleeve storage s, int256 x) private view returns (uint256 w) {
+        w = Wealth.step(s.W, x, B, s.peak > s.c ? s.peak : s.c, M_CAP);
+        if (s.runLost == 0) return w;
+        uint256 runs = Wealth.step(s.W, -int256(uint256(s.runLost)), B, WAD, M_CAP);
+        if (runs < w) w = runs;
     }
 
     // start the sleeve's next epoch: shrink it to what it may hold now, then take the baseline
@@ -281,20 +328,20 @@ contract LogicScore is CanaryBase {
 
         // positions over the stress cap go back to idle. the cap depends on the shape of the positions, not their
         // size, and every shrink here is even, so it is worked out once
-        (uint256 pv,) = _principal(s, p);
-        uint256 pcap = _positionCap(s, nav, p);
+        (uint256 pv, uint256 pt0) = _principal(s, p);
+        uint256 pcap = _positionCap(s, nav, p, pv, pt0);
         if (pv > pcap) {
             _unwind(s, pv - pcap, pv);
+            (pv,) = _principal(s, p);
         }
         // and anything held over what wealth allows goes back to the book, idle first
         uint256 out = _sleeveOutside(s.id, p);
-        uint256 held = _holdings(s, p) + out; // only what is here can be sent back
+        uint256 held = pv + _val(s.idle0, s.idle1, p) + out; // only what is here can be sent back
         uint256 wcap = _wealthCap(s.W, out == 0 ? nav : nav + _bookOutside(s.book, p));
         if (held > wcap) {
             uint256 excess = held - wcap;
             uint256 idleV = _val(s.idle0, s.idle1, p);
             if (idleV < excess) {
-                (pv,) = _principal(s, p);
                 if (pv != 0) _unwind(s, excess - idleV >= pv ? pv : excess - idleV, pv);
                 idleV = _val(s.idle0, s.idle1, p);
             }
@@ -309,30 +356,35 @@ contract LogicScore is CanaryBase {
             }
         }
 
-        (uint256 v,) = _sleeveValue(s, p);
+        uint256 v;
+        uint256 t0;
+        (v, t0, pv,) = _look(s, p);
         s.v0 = v;
         s.carry = 0;
         s.mark = p;
-        _setExposure(s, p);
+        _setExposure(s, p, t0);
         s.lossUsed = 0;
+        s.runLost = 0;
+        s.peak = 0;
         s.fresh = false;
 
         // c is fixed here, before the epoch: what is really at work over what wealth alone would allow
-        (pv,) = _principal(s, p);
         uint256 inPool = pv < pcap ? pv : pcap;
         uint256 away = outside[s.id].mark;
         uint256 atWork = inPool + away; // marked money outside is at work too
         // of the money AT WORK, how much is outside. idle doesnt count on either side, same as in c
         outside[s.id].openShare = away == 0 ? 0 : FullMath.mulDiv(away, WAD, atWork);
-        s.c =nav == 0 ? 0 : Score.executedFraction(FullMath.mulDiv(atWork, WAD, nav), W0, s.W);
+        s.c = nav == 0 ? 0 : Score.executedFraction(FullMath.mulDiv(atWork, WAD, nav), W0, s.W);
     }
 
     // ================================================================ fees
 
-    // management fee on a high water mark of dollar excess, minted as units into a vesting escrow
+    // management fee on a high water mark of dollar excess, minted as units into a vesting escrow.
+    // cumG is also the lease record: the dollars a sleeve is ahead of (or behind) the passive benchmark over its whole
+    // life. it is kept even when fees are switched off, because close settles a negative cumG against the bond.
     function _accrueFee(Sleeve storage s, int256 x, uint160 p) internal {
-        if (FEE_PHI == 0) return;
         s.cumG += Score.dollarGain(s.v0, x);
+        if (FEE_PHI == 0) return;
         Book storage k = books[s.book];
         if (s.cumG > s.peakG) {
             uint256 fee = FullMath.mulDiv(uint256(s.cumG - s.peakG), FEE_PHI, WAD);

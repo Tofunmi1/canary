@@ -35,23 +35,26 @@ library Presets {
             baseFee: 3000,
             capFee: 30_000,
             alpha: 5e17,
-            band0: 120, // benchmark half widths, ticks: about 1.2%, 6%, 20%
-            band1: 600,
-            band2: 1800
+            behindPerYear: 2e16, // 2% a year behind full range
+            behindWindow: 30 days,
+            runLossPerDay: 5e13, // 0.005% of the fund a day, whoever loses it
+            // the admission rule: a sleeve may open only while the pool's participation margin says its fees cover
+            // its loss (s^2 <= 1). see src/lib/Margin.sol and research/peg/RESULTS.md
+            marginMaxS2: 1e18,
+            marginBar: 1 hours // eight of these are the window
         });
         if (k == PoolClass.VolatileLow) {
             c.w0 = 0; // no sleeves, the dynamic fee is the product
             c.baseFee = 500;
         } else if (k == PoolClass.Stable) {
-            c.w0 = 0;
+            // the one place the evidence pays: a 1bp band on a pegged pair. sleeves are allowed here, and the
+            // margin gate below is what decides whether a given peg is close enough to trade
+            c.w0 = 1e16;
             c.tau = 5e15;
             c.sessionDev = 2e15;
             c.baseFee = 100;
             c.capFee = 100;
             c.alpha = 0;
-            c.band0 = 10;
-            c.band1 = 50;
-            c.band2 = 200;
         }
     }
 }

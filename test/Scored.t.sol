@@ -406,6 +406,32 @@ contract ScoredTest is Fixture {
         assertLt(_abs(up - down), _abs(blindUp - blindDown) / 10);
     }
 
+    // really makes money with price moves taken out, beats the ranges, and depositors still end up behind full range
+    function test_realSkillFarBehindFullRangeIsNotPaid() public {
+        TestShort s = new TestShort(t0, t1, oracle);
+        c.allowReceipt(address(s), true);
+        _scored(address(s), true, 0);
+        Sleeve memory sl = c.getSleeve(id);
+        (uint160 p,) = oracle.latest();
+        uint256 a = FullMath.mulDiv(FullMath.mulDiv(sl.idle0, p, 1 << 96), p, 1 << 96);
+        if (a > sl.idle1) a = sl.idle1;
+        c.lend(id, address(s), 0, a, 0);
+        _epoch(7 hours);
+        int256 feesBefore = c.getSleeve(id).cumG;
+
+        t1.mint(address(s), c.getSleeve(id).v0 / 50); // +2% from nowhere: profit no price move explains
+        (uint160 now_,) = oracle.latest();
+        uint160 moved = uint160((uint256(now_) * 10_488) / 10_000); // and ETH +10%, so full range made about 5%
+        vm.warp(vm.getBlockTimestamp() + 7 hours);
+        _t(false, moved);
+        _syncOracle();
+        vm.recordLogs();
+        c.poke();
+        assertEq(_lastExcess(id), 0, "hedged it made money, but it is about 3% behind full range: no pay");
+        assertLt(c.getSleeve(id).lagSum, -0.02e18);
+        assertLe(c.getSleeve(id).cumG, feesBefore);
+    }
+
     // trade the pool to `target`
     function _t(bool zeroForOne, uint160 target) internal {
         swapRouter.swap(

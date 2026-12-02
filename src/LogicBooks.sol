@@ -113,27 +113,14 @@ contract LogicBooks is CanaryBase {
         (, uint256 o0, uint256 o1) = _addReserve(book, k.cash0, k.cash1);
         k.cash0 -= o0;
         k.cash1 -= o1;
+        emit Refilled(book, o0, o1);
         return "";
     }
 
     function _collectBook(uint8 book) internal {
         _collectReserve(book);
-        uint256 n = live.length;
-        for (uint256 i; i < n; ++i) {
-            Sleeve storage s = sleeves[live[i]];
-            if (s.book == book) _collectSleeve(s);
-        }
-    }
-
-    // running totals while walking a book, in a struct to keep the stack small
-    struct Flow {
-        address who; // who pays on the way in, who receives on the way out
-        uint256 units;
-        uint256 total;
-        uint256 a0;
-        uint256 a1;
-        uint256 cash0;
-        uint256 cash1;
+        Job memory j;
+        _eachSleeve(book, _collectStep, j);
     }
 
     // you pay your fraction of everything the book has: loose cash, reserve, each sleeve's positions and idle.
@@ -144,15 +131,13 @@ contract LogicBooks is CanaryBase {
         _collectBook(book); // fees become cash first, so the newcomer pays for their part of them
         Book storage k = books[book];
         Flow memory f = Flow(payer, units, k.units, 0, 0, 0, 0);
-        _parkedIn(book, f);
+        _parked(book, f, true);
         f.cash0 = FullMath.mulDivRoundingUp(k.cash0, units, f.total);
         f.cash1 = FullMath.mulDivRoundingUp(k.cash1, units, f.total);
 
-        uint256 n = live.length;
-        for (uint256 i; i < n; ++i) {
-            Sleeve storage s = sleeves[live[i]];
-            if (s.book == book) _depositSleeve(s, f);
-        }
+        Job memory j;
+        j.flow = f; // the same struct, not a copy
+        _eachSleeve(book, _depositSleeve, j);
         uint128 dl = FullMath.mulDivRoundingUp(k.reserveL, units, f.total).toUint128();
         if (dl != 0) {
             (BalanceDelta d, BalanceDelta fees) = _modify(RES_LO, RES_HI, int256(uint256(dl)), _rsalt(book));
@@ -171,17 +156,13 @@ contract LogicBooks is CanaryBase {
         return abi.encode(pay0, pay1);
     }
 
-    function _depositSleeve(Sleeve storage s, Flow memory f) internal {
+    function _depositSleeve(Sleeve storage s, Job memory j) internal {
+        Flow memory f = j.flow;
         uint256 q0 = FullMath.mulDivRoundingUp(s.idle0, f.units, f.total);
         uint256 q1 = FullMath.mulDivRoundingUp(s.idle1, f.units, f.total);
-        uint256 n = s.ranges.length;
-        for (uint256 i; i < n; ++i) {
-            Range memory r = s.ranges[i];
-            uint256 add = FullMath.mulDivRoundingUp(r.L, f.units, f.total);
-            (int256 p0, int256 p1,,) = _changeRange(s, r.lo, r.hi, int256(add));
-            f.a0 += uint256(-p0);
-            f.a1 += uint256(-p1);
-        }
+        (uint256 in0, uint256 in1) = _resize(s, f.units, f.total, true);
+        f.a0 += in0;
+        f.a1 += in1;
         _rescale(s, f.total + f.units, f.total);
         s.idle0 += q0;
         s.idle1 += q1;
@@ -205,25 +186,23 @@ contract LogicBooks is CanaryBase {
         }
     }
 
-    // only the slots this book has something parked in are visited, one set bit at a time. usually none: one read
-    function _parkedIn(uint8 book, Flow memory f) internal {
+    // shares left parked with a book, handed over in kind: coming in rounds up, going out rounds down. only the slots
+    // it has something in are visited, one set bit at a time. usually none: one read
+    function _parked(uint8 book, Flow memory f, bool coming) internal {
         for (uint256 bits = parkedBits[book]; bits != 0; bits &= bits - 1) {
             address v = receipts[BitMath.leastSignificantBit(bits)];
-            uint256 sh = FullMath.mulDivRoundingUp(parked[book][v], f.units, f.total);
-            _park(book, v, sh);
-            owed[v] += sh;
-            _pullShares(v, f.who, sh);
-        }
-    }
-
-    function _parkedOut(uint8 book, Flow memory f) internal {
-        for (uint256 bits = parkedBits[book]; bits != 0; bits &= bits - 1) {
-            address v = receipts[BitMath.leastSignificantBit(bits)];
-            uint256 sh = FullMath.mulDiv(parked[book][v], f.units, f.total);
-            if (sh == 0) continue;
-            _unpark(book, v, sh);
-            owed[v] -= sh;
-            _sendShares(v, f.who, sh);
+            if (coming) {
+                uint256 in_ = FullMath.mulDivRoundingUp(parked[book][v], f.units, f.total);
+                _park(book, v, in_);
+                owed[v] += in_;
+                _pullShares(v, f.who, in_);
+            } else {
+                uint256 out_ = FullMath.mulDiv(parked[book][v], f.units, f.total);
+                if (out_ == 0) continue;
+                _unpark(book, v, out_);
+                owed[v] -= out_;
+                _sendShares(v, f.who, out_);
+            }
         }
     }
 
@@ -233,17 +212,15 @@ contract LogicBooks is CanaryBase {
         _collectBook(book);
         Book storage k = books[book];
         Flow memory f = Flow(to, units, total, 0, 0, 0, 0);
-        _parkedOut(book, f);
+        _parked(book, f, false);
         f.cash0 = FullMath.mulDiv(k.cash0, units, total);
         f.cash1 = FullMath.mulDiv(k.cash1, units, total);
         k.cash0 -= f.cash0;
         k.cash1 -= f.cash1;
 
-        uint256 n = live.length;
-        for (uint256 i; i < n; ++i) {
-            Sleeve storage s = sleeves[live[i]];
-            if (s.book == book) _exitSleeve(s, f);
-        }
+        Job memory j;
+        j.flow = f;
+        _eachSleeve(book, _exitSleeve, j);
         uint128 cut = FullMath.mulDiv(k.reserveL, units, total).toUint128();
         if (cut != 0) {
             (uint256 r0, uint256 r1) = _reserveRemove(book, cut);
@@ -256,17 +233,13 @@ contract LogicBooks is CanaryBase {
         return "";
     }
 
-    function _exitSleeve(Sleeve storage s, Flow memory f) internal {
+    function _exitSleeve(Sleeve storage s, Job memory j) internal {
+        Flow memory f = j.flow;
         uint256 q0 = FullMath.mulDiv(s.idle0, f.units, f.total);
         uint256 q1 = FullMath.mulDiv(s.idle1, f.units, f.total);
-        for (uint256 i = s.ranges.length; i > 0; --i) {
-            Range memory r = s.ranges[i - 1];
-            uint256 cut = FullMath.mulDiv(r.L, f.units, f.total);
-            if (cut == 0) continue;
-            (int256 p0, int256 p1,,) = _changeRange(s, r.lo, r.hi, -int256(cut));
-            f.a0 += uint256(p0);
-            f.a1 += uint256(p1);
-        }
+        (uint256 got0, uint256 got1) = _resize(s, f.units, f.total, false);
+        f.a0 += got0;
+        f.a1 += got1;
         _rescale(s, f.total - f.units, f.total);
         s.idle0 -= q0;
         s.idle1 -= q1;

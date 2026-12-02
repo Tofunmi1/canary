@@ -41,9 +41,8 @@ abstract contract LabWorld is Test {
     uint256 internal constant BAR_BLOCKS = 75; // the strategy gets a turn every 15 minutes
     uint256 internal constant SAMPLE_BARS = 8; // value measured every 2 hours
     uint256 internal constant TIP_WEI = 1 gwei;
-    // the real pool: 0.05% to the trader, of which the protocol keeps a quarter. v4 has the same two parts
-    uint24 internal constant PROTOCOL_PIPS = 125;
-    uint24 internal constant LP_PIPS = 375;
+    // the real pool charges the trader 0.05%, of which the protocol keeps 1/n (that days setting). v4 has the same two
+    // parts, so each day sets them to add back up to 0.05%
     uint256 internal constant FEE_PIPS = 500;
 
     struct Result {
@@ -103,6 +102,7 @@ abstract contract LabWorld is Test {
     uint256 internal capital0;
     uint256 internal capital1;
     uint256 internal gasPriceWei;
+    uint256 private protocolDiv;
     bool internal attacks = true; // only tests turn this off
     uint256 private picked;
     uint256 private lastBarGas;
@@ -125,9 +125,13 @@ abstract contract LabWorld is Test {
         hook = LabHook(HOOK_AT);
         key = PoolKey(Currency.wrap(address(t0)), Currency.wrap(address(t1)), 0x800000, 10, IHooks(HOOK_AT));
         manager.initialize(key, d.startPrice);
-        hook.setBaseFee(key, LP_PIPS);
+        // protocol part p, lp part l, with p + l - p*l/1e6 = 500
+        uint24 theirs = d.protocolDiv == 0 ? 0 : uint24(FEE_PIPS / d.protocolDiv);
+        uint24 lps = uint24(((FEE_PIPS - theirs) * 1e6 + (1e6 - theirs) / 2) / (1e6 - theirs));
+        hook.setBaseFee(key, lps);
         manager.setProtocolFeeController(address(this));
-        manager.setProtocolFee(key, PROTOCOL_PIPS | (PROTOCOL_PIPS << 12));
+        manager.setProtocolFee(key, theirs | (theirs << 12));
+        protocolDiv = d.protocolDiv;
         router = new LabRouter(manager, feed);
         replayer = new ReplayRouter(manager);
         donor = new PoolDonateTest(manager);
@@ -279,8 +283,9 @@ abstract contract LabWorld is Test {
         if (d.kind[i] == 1) {
             replayer.modify(key, int24(d.lo[i]), int24(d.hi[i]), d.dL[i], 0);
         } else if (d.kind[i] == 2) {
-            // a flash loan fee: three quarters reaches whoever is providing right now
-            donor.donate(key, (d.paid0[i] * 3) / 4, (d.paid1[i] * 3) / 4, "");
+            // a flash loan fee, less the protocols part, reaches whoever is providing right now
+            uint256 n_ = protocolDiv;
+            donor.donate(key, d.paid0[i] - (n_ == 0 ? 0 : d.paid0[i] / n_), d.paid1[i] - (n_ == 0 ? 0 : d.paid1[i] / n_), "");
         } else if (d.amountIn[i] != 0) {
             _trader(d.zeroForOne[i] == 1, d.amountIn[i], r);
             feed.setTruth(uint160(d.price[i])); // where the real market stood after this trade

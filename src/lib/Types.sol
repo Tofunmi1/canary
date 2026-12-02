@@ -4,7 +4,6 @@ pragma solidity ^0.8.38;
 uint256 constant MAX_LIVE = 5; // sleeves open at once, across all books
 uint256 constant MAX_RANGES = 6; // per sleeve
 uint8 constant MAX_BOOKS = 4;
-uint256 constant BANDS = 3; // benchmark ranges besides full range
 uint256 constant MAX_RELEASE = 64; // vested fee entries one claim goes through
 uint256 constant QUOTE_GAS = 1_200_000; // for one trial redemption
 uint256 constant MAX_RECEIPTS = 8; // outside receipts that can ever be approved (deposit and exit walk this list)
@@ -77,6 +76,10 @@ struct Sleeve {
     int256 carry; // pnl explained by token0 exposure up to the last mark
     int256 token0Value; // exposure since the last mark, token1 units
     uint160 mark;
+    // the longer limit: how far its REAL return is ahead of (or behind) full range, price moves left in. both are
+    // fading sums, old epochs count less as time goes by. lagTime is the seconds lagSum stands for
+    int256 lagSum;
+    uint256 lagTime;
     uint256 lossUsed; // what sessions have given away this epoch
     // fee side
     int256 cumG;
@@ -85,21 +88,23 @@ struct Sleeve {
     uint256 debt;
     uint256 bond;
     uint256 bondUnlock;
+    // since the epoch opened. only a BAD score looks at these (see _score)
+    uint64 peak; // most of its allowance that was in the pool after any run this epoch
+    uint64 runLost; // what runs gave away, as a share of its allowance. tokens moving in or out dont shrink it
 }
 
-// the shared yardstick for one epoch: full range plus BANDS ranges around the opening price
-struct Band {
-    int24 lo;
-    int24 hi;
-    uint256 g0; // fee growth inside when the epoch opened
-    uint256 g1;
+// what a book has lost to runs lately. a share of the book, WAD. refills with time
+struct RunSpend {
+    uint192 used;
+    uint64 at;
 }
 
+// the yardstick for one epoch: full range from the opening price
 struct Bench {
     uint160 sqrtR; // reference price at the open. 0 = no epoch yet
-    uint256 g0; // global fee growth, for the full-range one
+    uint256 g0; // global fee growth then
     uint256 g1;
-    Band[BANDS] bands;
+    uint40 openedAt;
 }
 
 struct Tranche {
@@ -130,7 +135,9 @@ struct Config {
     uint24 baseFee;
     uint24 capFee;
     uint256 alpha;
-    int24 band0; // benchmark half widths in ticks
-    int24 band1;
-    int24 band2;
+    uint256 behindPerYear; // most a sleeve may trail full range, WAD per year, and still earn. type(uint256).max = off
+    uint256 behindWindow; // seconds. roughly how far back that looks
+    uint256 runLossPerDay; // most a book may lose to its sleeves runs per day, WAD share. type(uint256).max = off
+    uint256 marginMaxS2; // refuse new sleeves while the pool's participation margin s^2 is above this. 0 = gate off
+    uint256 marginBar; // seconds between margin samples. the window is eight of them
 }

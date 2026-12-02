@@ -11,6 +11,7 @@ import {SafeCast} from "v4-core/libraries/SafeCast.sol";
 import {TickMath} from "v4-core/libraries/TickMath.sol";
 import {SqrtPriceMath} from "v4-core/libraries/SqrtPriceMath.sol";
 import {Score} from "./lib/Score.sol";
+import {Margin} from "./lib/Margin.sol";
 
 import {CanaryBase} from "./CanaryBase.sol";
 import {IRefOracle} from "./interfaces/IRefOracle.sol";
@@ -34,6 +35,22 @@ contract LogicSleeves is CanaryBase {
         CanaryBase(m, a, b, f, sp, o, ad, c)
     {}
 
+    // ---- the margin window. see src/lib/Margin.sol: one packed sample per bar, the pool's own fee growth and tick.
+    // nothing here is fitted and nothing is reported by anyone: if this says the pool cannot pay, the hook has no
+    // opinion to offer about which strategy might.
+    uint256[8] internal mRing; // Margin.WINDOW: solc wants the literal, not a library constant, for an array length
+    uint64 internal mHead; // index of the newest sample
+    uint64 internal mCount; // live samples, saturating at the window
+    uint64 internal mAt; // when the newest sample was taken
+    uint256 internal mG0;
+    uint256 internal mG1;
+
+    // a reading needs at least this many bars. two samples is one bar, and one bar of a pool is mostly noise
+    uint256 internal constant MIN_BARS = 4;
+
+    error TooVolatile(uint256 s2, uint256 max);
+    error NoMargin(uint256 bars, uint256 need);
+
     modifier lock() {
         if (locked) revert Locked();
         locked = true;
@@ -46,6 +63,49 @@ contract LogicSleeves is CanaryBase {
         if (s.curator != msg.sender) revert NotCurator();
     }
 
+    // ================================================================ the margin
+
+    // take a sample if a bar has gone by since the last one. free to call and anyone may: a pool's history is not
+    // the hook's property. a run does it too, so a venue that gets used keeps its window fresh without a keeper.
+    function observe() external lock {
+        _sample();
+    }
+
+    function _sample() internal {
+        if (GATE_S2 == 0) return;
+        uint256 t = block.timestamp;
+        if (mAt != 0 && t < uint256(mAt) + MARGIN_BAR) return;
+        (uint160 sqrtP, int24 tick,,) = manager.getSlot0(_pid());
+        if (sqrtP == 0) return; // not initialised: nothing to measure yet
+        (uint256 g0, uint256 g1) = manager.getFeeGrowthGlobals(_pid());
+        // the first sample carries no fee: there is no interval behind it to charge one to
+        uint256 fee = mCount == 0 ? 0 : Margin.feeNorm(g0 - mG0, g1 - mG1, sqrtP);
+        uint256 idx = mCount == 0 ? 0 : (uint256(mHead) + 1) % Margin.WINDOW;
+        mRing[idx] = Margin.pack(tick, fee);
+        mHead = uint64(idx);
+        if (mCount < Margin.WINDOW) ++mCount;
+        mG0 = g0;
+        mG1 = g1;
+        mAt = uint64(t);
+    }
+
+    // s^2 for the window, in WAD, and how many bars it is built from. a window with no fee in it reads as
+    // unpayable, not as free: no fees is the strongest possible "this pool cannot pay you"
+    function marginS2() public view returns (uint256 s2, uint256 bars) {
+        bars = mCount;
+        uint256 f = Margin.feeSum(mRing, mHead, mCount);
+        s2 = f == 0 ? type(uint256).max : Margin.s2(Margin.tickVariance(mRing, mHead, mCount), f);
+    }
+
+    // the admission rule. no reading is not permission: a pool the hook has never watched is a pool it does not
+    // know can pay, so it waits for MIN_BARS rather than guessing
+    function _requireMargin() internal view {
+        if (GATE_S2 == 0) return;
+        (uint256 s2, uint256 bars) = marginS2();
+        if (bars < MIN_BARS) revert NoMargin(bars, MIN_BARS);
+        if (s2 > GATE_S2) revert TooVolatile(s2, GATE_S2);
+    }
+
     // ================================================================ lifecycle
 
     // a new sleeve with `value1` of token1 value, taken from the book's reserve into its idle. it has no positions
@@ -55,6 +115,7 @@ contract LogicSleeves is CanaryBase {
         if (book >= bookCount || books[book].units == 0) revert NotBootstrapped();
         if (live.length >= MAX_LIVE) revert TooMany();
         if (bond < MIN_BOND) revert BondTooSmall();
+        _requireMargin();
         _pull(C1, msg.sender, bond);
         bondTotal += bond;
         id = ++nextId;
@@ -69,6 +130,7 @@ contract LogicSleeves is CanaryBase {
         s.mark = p;
         s.bond = bond;
         live.push(id);
+        livePos[id] = live.length;
         emit SleeveOpened(id, book, msg.sender, strategy);
         manager.unlock(abi.encode(A_FUND, abi.encode(id, value1, p)));
     }
@@ -89,11 +151,14 @@ contract LogicSleeves is CanaryBase {
         if (m == Mode.Frozen || p == 0) p = s.mark;
         (uint256 before,) = _sleeveValue(s, p);
         _mark(s, p);
-        _idleToBook(s, (s.idle0 * bps) / 10_000, (s.idle1 * bps) / 10_000);
-        (uint256 after_,) = _sleeveValue(s, p);
+        uint256 back0 = (s.idle0 * bps) / 10_000;
+        uint256 back1 = (s.idle1 * bps) / 10_000;
+        _idleToBook(s, back0, back1);
+        (uint256 after_, uint256 t0) = _sleeveValue(s, p);
         if (!s.fresh && after_ * 100 < before) revert BadRange();
         _rebase(s, after_, before);
-        _setExposure(s, p);
+        _setExposure(s, p, t0);
+        emit Released(id, bps, back0, back1);
     }
 
     function _idleToBook(Sleeve storage s, uint256 a0, uint256 a1) internal {
@@ -125,7 +190,9 @@ contract LogicSleeves is CanaryBase {
     }
 
     function setStrategy(uint32 id, address strategy) external lock {
-        _mine(id).strategy = strategy;
+        Sleeve storage s = _mine(id);
+        emit StrategySet(id, s.strategy, strategy);
+        s.strategy = strategy;
     }
 
     function postBond(uint32 id, uint256 amount) external lock {
@@ -133,6 +200,7 @@ contract LogicSleeves is CanaryBase {
         _pull(C1, msg.sender, amount);
         s.bond += amount;
         bondTotal += amount;
+        emit BondPosted(id, amount, s.bond);
     }
 
     // after the sleeve is closed and the notice window is over
@@ -144,6 +212,7 @@ contract LogicSleeves is CanaryBase {
         s.bond = 0;
         bondTotal -= amt;
         _send(C1, msg.sender, amt);
+        emit BondWithdrawn(id, amt);
     }
 
     // when the feed is not good anyone can pull a sleeve's positions back into its idle. needs no price
@@ -154,71 +223,15 @@ contract LogicSleeves is CanaryBase {
         manager.unlock(abi.encode(A_DELEVERAGE, abi.encode(id, p)));
     }
 
-    // ================================================================ opening the yardstick
+    // ================================================================ opening the yardstick (full range, from here)
     // belongs to scoring. lives here because LogicScore ran out of room. only the hook itself calls it, from poke,
     // with the manager unlocked
 
-    function openBench(uint160 p, uint8 payBook) external {
+    function openBench(uint160 p) external {
         if (msg.sender != address(this)) revert NotManager();
-        _openBench(p, payBook);
-    }
-
-    function _openBench(uint160 p, uint8 payBook) internal {
         bench.sqrtR = p;
+        bench.openedAt = uint40(block.timestamp);
         (bench.g0, bench.g1) = manager.getFeeGrowthGlobals(_pid());
-        int24 tick = TickMath.getTickAtSqrtPrice(p);
-        for (uint256 i; i < BANDS; ++i) {
-            int24 half = i == 0 ? BAND0 : (i == 1 ? BAND1 : BAND2);
-            (int24 lo, int24 hi) = _bandAt(tick, half);
-            _keep(lo, hi, payBook);
-            Band storage b = bench.bands[i];
-            b.lo = lo;
-            b.hi = hi;
-            (b.g0, b.g1) = manager.getFeeGrowthInside(_pid(), lo, hi);
-        }
-    }
-
-    // a range of about +-half around the tick. the centre snaps to a grid of half/4 so the same ranges come up again
-    // and again instead of a new pair of ticks every epoch
-    function _bandAt(int24 tick, int24 half) internal view returns (int24 lo, int24 hi) {
-        int24 sp = SPACING;
-        int24 step = (half / 4 / sp) * sp;
-        if (step < sp) step = sp;
-        int24 h = (half / sp) * sp;
-        if (h < sp) h = sp;
-        int24 t = tick + step / 2;
-        int24 q = t / step;
-        if (t < 0 && t % step != 0) q -= 1;
-        int24 centre = q * step;
-        lo = centre - h;
-        hi = centre + h;
-        if (lo < RES_LO) lo = RES_LO;
-        if (hi > RES_HI) hi = RES_HI;
-    }
-
-    // v4 only keeps fee growth inside a range readable while its ticks are initialised, so the first time a range is
-    // used we leave 1 wei of liquidity on it for good. the couple of wei it costs come out of a book's reserve
-    function _keep(int24 lo, int24 hi, uint8 payBook) internal {
-        bytes32 k = keccak256(abi.encode(lo, hi));
-        if (keptRange[k]) return;
-        keptRange[k] = true;
-        (BalanceDelta d,) = _modify(lo, hi, 1, BENCH_SALT);
-        uint256 need0 = d.amount0() < 0 ? uint128(-d.amount0()) : 0;
-        uint256 need1 = d.amount1() < 0 ? uint128(-d.amount1()) : 0;
-        Book storage b = books[payBook];
-        if (b.cash0 < need0 || b.cash1 < need1) {
-            (uint160 spot,,,) = manager.getSlot0(_pid());
-            uint256 u0 = SqrtPriceMath.getAmount0Delta(spot, sqrtMax, b.reserveL, false);
-            uint256 u1 = SqrtPriceMath.getAmount1Delta(sqrtMin, spot, b.reserveL, false);
-            uint256 cut0 = u0 == 0 ? 0 : FullMath.mulDivRoundingUp(need0, b.reserveL, u0);
-            uint256 cut1 = u1 == 0 ? 0 : FullMath.mulDivRoundingUp(need1, b.reserveL, u1);
-            uint256 cut = (cut0 > cut1 ? cut0 : cut1) + 1;
-            (uint256 a0, uint256 a1) = _reserveRemove(payBook, cut.toUint128());
-            b.cash0 += a0;
-            b.cash1 += a1;
-        }
-        b.cash0 -= need0;
-        b.cash1 -= need1;
     }
 
     // ================================================================ the session
@@ -258,6 +271,7 @@ contract LogicSleeves is CanaryBase {
     // add (dL > 0), remove (dL < 0) or just collect (dL = 0) on [lo, hi]. returns the principal moved, + is to us
     function lp(int24 lo, int24 hi, int256 dL) external returns (int256 got0, int256 got1) {
         Sleeve storage s = _gate();
+        if (dL > 0) sRisked = true;
         uint256 f0;
         uint256 f1;
         (got0, got1, f0, f1) = _changeRange(s, lo, hi, dL);
@@ -272,6 +286,7 @@ contract LogicSleeves is CanaryBase {
         returns (int256 got0, int256 got1)
     {
         _gate();
+        sRisked = true;
         BalanceDelta d = manager.swap(_key(), IPoolManager.SwapParams(zeroForOne, amountSpecified, priceLimit), "");
         got0 = d.amount0();
         got1 = d.amount1();
@@ -307,6 +322,7 @@ contract LogicSleeves is CanaryBase {
         (uint256 a0, uint256 a1) = _reserveRemove(s.book, cut);
         s.idle0 += a0;
         s.idle1 += a1;
+        emit Funded(id, value1, a0, a1);
 
         // what a sleeve may HOLD is wealth times w0 of its own book. money out in a vault still counts as held, or it
         // could lend, get funded again, lend again
@@ -314,7 +330,7 @@ contract LogicSleeves is CanaryBase {
         uint256 cap = _wealthCap(s.W, _bookNav(s.book, p) + _bookOutside(s.book, p));
         if (held > cap) revert OverCap(held, cap);
 
-        (uint256 after_,) = _sleeveValue(s, p);
+        (uint256 after_, uint256 t0) = _sleeveValue(s, p);
         if (before == 0) {
             s.v0 = after_;
             s.carry = 0;
@@ -323,12 +339,13 @@ contract LogicSleeves is CanaryBase {
         } else {
             _rebase(s, after_, before);
         }
-        _setExposure(s, p);
+        _setExposure(s, p, t0);
         _flush();
     }
 
     function _session(uint32 id, address caller, bytes memory data, uint160 p) internal {
         if (_poolDev(p) > SESSION_DEV) revert Deviation();
+        _sample();
         Sleeve storage s = sleeves[id];
         (uint256 before,) = _sleeveValue(s, p);
         _mark(s, p);
@@ -339,6 +356,7 @@ contract LogicSleeves is CanaryBase {
         sNet1 = 0;
         sFee0 = 0;
         sFee1 = 0;
+        sRisked = false;
         operator = s.strategy;
         ICanaryStrategy(s.strategy).onSession(id, caller, data);
         operator = address(0);
@@ -365,18 +383,45 @@ contract LogicSleeves is CanaryBase {
         _flush();
 
         if (_poolDev(p) > SESSION_DEV) revert Deviation();
-        (after_,) = _sleeveValue(s, p);
-        if (after_ < before) {
+        uint256 t0;
+        uint256 pv;
+        uint256 pt0;
+        (after_, t0, pv, pt0) = _look(s, p); // everything below comes from this one look
+        uint256 lost = after_ < before ? before - after_ : 0;
+        if (lost != 0) {
             // one budget per epoch, shared by every session
-            uint256 used = s.lossUsed + (before - after_);
+            uint256 used = s.lossUsed + lost;
             uint256 limit = FullMath.mulDiv(s.v0, LEAK, WAD);
             if (used > limit) revert Leaked(used, limit);
             s.lossUsed = used;
         }
-        (uint256 pv,) = _principal(s, p);
-        uint256 cap = _positionCap(s, _bookNav(s.book, p), p);
+        uint256 nav = _bookNav(s.book, p, s.id, pv);
+        uint256 cap = _positionCap(s, nav, p, pv, pt0);
         if (pv > cap) revert OverCap(pv, cap);
-        _setExposure(s, p);
+        _tallyRun(s, nav, pv, lost);
+        _setExposure(s, p, t0);
+    }
+
+    // remember what a bad score will need, and hold the book to what it may lose to runs in a day
+    function _tallyRun(Sleeve storage s, uint256 nav, uint256 pv, uint256 lost) private {
+        uint256 allowed = _wealthCap(s.W, nav);
+        if (allowed != 0) {
+            uint256 inPool = pv >= allowed ? WAD : FullMath.mulDiv(pv, WAD, allowed);
+            if (inPool > s.peak) s.peak = uint64(inPool);
+        }
+        if (lost == 0) return;
+        if (allowed != 0) {
+            uint256 sum = s.runLost + FullMath.mulDivRoundingUp(lost, WAD, allowed);
+            s.runLost = uint64(sum > WAD ? WAD : sum);
+        }
+        if (RUN_LOSS_PER_DAY == type(uint256).max || nav == 0) return;
+        RunSpend storage b = runSpend[s.book];
+        uint256 back = FullMath.mulDiv(RUN_LOSS_PER_DAY, block.timestamp - b.at, 1 days);
+        uint256 used = (b.used > back ? b.used - back : 0) + FullMath.mulDivRoundingUp(lost, WAD, nav);
+        // a run that only took positions out is counted but never refused: getting out has to work
+        if (sRisked && used > RUN_LOSS_PER_DAY) revert RunLossLimit(used, RUN_LOSS_PER_DAY);
+        b.used = used > type(uint192).max ? type(uint192).max : uint192(used);
+        b.at = uint64(block.timestamp);
     }
 
     function _doDeleverage(bytes calldata pl) internal {

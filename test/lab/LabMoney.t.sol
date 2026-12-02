@@ -133,7 +133,7 @@ contract LabMoneyTest is LabWorld {
 
         uint256 start = _equity();
         uint256 done;
-        for (uint256 i; i < 40; ++i) {
+        for (uint256 i; i < 60; ++i) { // many of these get refused. 40 tries sometimes left only 8 that did anything
             seed = uint256(keccak256(abi.encode(seed, i)));
             if (_act(seed % 17, seed >> 8)) ++done;
             lend.step(0);

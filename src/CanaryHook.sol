@@ -23,9 +23,10 @@ import {LogicOutside} from "./LogicOutside.sol";
 import {LogicScore} from "./LogicScore.sol";
 import {IRefOracle} from "./interfaces/IRefOracle.sol";
 import {Score} from "./lib/Score.sol";
+import {TransientSwapFrame} from "./lib/TransientSwapFrame.sol";
 import "./lib/Types.sol";
 
-// canary: a v4 hook where strategies earn capital by beating a standard yardstick.
+// canary: a v4 hook where strategies earn capital by beating the reserve, which is where their money would otherwise be.
 // this contract is only the front: hook callbacks (dynamic fee), the router and the views. books, sleeves and
 // scoring live in three modules reached by delegatecall. see ICanary for the whole surface
 contract CanaryHook is CanaryBase, IUnlockCallback {
@@ -37,6 +38,19 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
     address public immutable SLEEVES;
     address public immutable SCORE;
     address public immutable OUTSIDE;
+
+    /// @notice Pool price and LP fee growth for the swap alone, before any automatic sleeve run.
+    /// @dev Fee growth is for the input token, in Q128.128 per unit of liquidity, not a fee amount.
+    event SwapMeasured(
+        PoolId indexed poolId,
+        bool zeroForOne,
+        uint160 sqrtPriceBeforeX96,
+        uint160 sqrtPriceAfterX96,
+        int24 tickBefore,
+        int24 tickAfter,
+        uint128 liquidityBefore,
+        uint256 feeGrowthDeltaX128
+    );
 
     constructor(
         IPoolManager manager_,
@@ -53,6 +67,7 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
         address outside_
     ) CanaryBase(manager_, currency0, currency1, fee, tickSpacing, oracle_, admin_, cfg) {
         require(cfg.alpha <= 7e17 && cfg.capFee <= 50_000 && cfg.baseFee <= cfg.capFee, "fee bounds");
+        require(cfg.behindWindow != 0 && (cfg.behindPerYear <= 1e18 || cfg.behindPerYear == type(uint256).max), "behind");
         Hooks.validateHookPermissions(IHooks(address(this)), getHookPermissions());
         BOOKS = books_;
         SLEEVES = sleeves_;
@@ -85,6 +100,7 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
                 || sig == LogicSleeves.postBond.selector || sig == LogicSleeves.withdrawBond.selector
                 || sig == LogicSleeves.deleverage.selector || sig == LogicSleeves.setAuto.selector
                 || sig == LogicSleeves.allowAuto.selector || sig == LogicSleeves.openBench.selector
+                || sig == LogicSleeves.observe.selector || sig == LogicSleeves.marginS2.selector
         ) return SLEEVES;
         if (
             sig == LogicOutside.allowReceipt.selector || sig == LogicOutside.lend.selector
@@ -135,14 +151,20 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
         p.beforeDonate = true; // a donation bumps fee growth for whoever is in range
     }
 
-    function beforeSwap(address sender, PoolKey calldata, IPoolManager.SwapParams calldata params, bytes calldata)
+    function beforeSwap(address sender, PoolKey calldata poolKey, IPoolManager.SwapParams calldata params, bytes calldata)
         external
         returns (bytes4, BeforeSwapDelta, uint24)
     {
         if (msg.sender != address(manager)) revert NotManager();
         // our own swaps are a sleeve repositioning, not flow
         if (sender == address(this)) return (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, 0);
-        uint24 fee = _dynFee(params.zeroForOne);
+        PoolId id = _pid();
+        (uint160 spot, int24 tick,,) = manager.getSlot0(id);
+        bool zeroForOne = params.zeroForOne;
+        uint24 fee = _dynFee(zeroForOne, spot);
+        if (PoolId.unwrap(poolKey.toId()) == PoolId.unwrap(id)) {
+            TransientSwapFrame.open(id, spot, tick, zeroForOne, _inputFeeGrowth(id, zeroForOne), manager.getLiquidity(id));
+        }
         if (feeLive) {
             return (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, fee | LPFeeLibrary.OVERRIDE_FEE_FLAG);
         }
@@ -152,13 +174,44 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
     }
 
     // the trade is already priced by now, nothing here can change what this swapper gets for it
-    function afterSwap(address sender, PoolKey calldata, IPoolManager.SwapParams calldata, BalanceDelta, bytes calldata)
+    function afterSwap(address sender, PoolKey calldata poolKey, IPoolManager.SwapParams calldata, BalanceDelta, bytes calldata)
         external
         returns (bytes4, int128)
     {
         if (msg.sender != address(manager)) revert NotManager();
+        _emitSwapMeasurement(poolKey.toId());
         if (autoIds.length != 0 && !locked) _maybeAuto(sender);
+        _observeQuiet();
         return (IHooks.afterSwap.selector, 0);
+    }
+
+    // Finish before any sleeve can trade or move liquidity. Pools other than the configured one have no frame.
+    function _emitSwapMeasurement(PoolId id) private {
+        (bool ok, uint160 price, int24 tick, bool zeroForOne, uint256 growth, uint128 liquidity) =
+            TransientSwapFrame.take(id);
+        if (!ok) return;
+        (uint160 priceAfter, int24 tickAfter,,) = manager.getSlot0(id);
+        uint256 delta;
+        unchecked { delta = _inputFeeGrowth(id, zeroForOne) - growth; } // v4 fee growth wraps
+        emit SwapMeasured(id, zeroForOne, price, priceAfter, tick, tickAfter, liquidity, delta);
+    }
+
+    function _inputFeeGrowth(PoolId id, bool zeroForOne) private view returns (uint256) {
+        // StateLibrary's two adjacent global fee slots. v4 accrues swap fees only in the input token.
+        uint256 slot = uint256(StateLibrary._getPoolStateSlot(id)) + StateLibrary.FEE_GROWTH_GLOBAL0_OFFSET;
+        return uint256(manager.extsload(bytes32(zeroForOne ? slot : slot + 1)));
+    }
+
+    // the margin window fills from the pool's own life: every swap is a chance to take a sample, and a sample is one
+    // slot write per bar. the check is a little cheaper than the call, so do it first. a failure here (locked during a
+    // session, a bar that has not passed, anything at all) can never fail the swap.
+    function _observeQuiet() private {
+        if (GATE_S2 == 0 || locked || gasleft() < 60_000) return;
+        bytes memory call_ = abi.encodeWithSelector(LogicSleeves.observe.selector);
+        address to = SLEEVES;
+        assembly ("memory-safe") {
+            pop(delegatecall(sub(gas(), 30000), to, add(call_, 32), mload(call_), 0, 0))
+        }
     }
 
     // at most ONE run per swap. it can fail, it cant fail the swap
@@ -213,10 +266,9 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
 
     // a swap that corrects the pool toward the feed pays clamp(alpha * gap, base, cap). everyone else, and everyone
     // when the feed is stale or broken, pays base
-    function _dynFee(bool zeroForOne) internal view returns (uint24) {
+    function _dynFee(bool zeroForOne, uint160 spot) internal view returns (uint24) {
         (uint160 feed,, uint256 age, bool bad) = _read();
         if (bad || age > MAX_AGE) return BASE_FEE;
-        (uint160 spot,,,) = manager.getSlot0(_pid());
         bool above = spot > feed;
         if (above != zeroForOne) return BASE_FEE;
         uint256 ratio = Score.priceRatio(spot, feed);
@@ -243,7 +295,8 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
     }
 
     function currentFee(bool zeroForOne) external view returns (uint24) {
-        return _dynFee(zeroForOne);
+        (uint160 spot,,,) = manager.getSlot0(_pid());
+        return _dynFee(zeroForOne, spot);
     }
 
     function shadowVol() external view returns (uint256) {
@@ -298,10 +351,12 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
     function positionLimit() external view returns (uint256 inPositions, uint256 cap) {
         if (operator == address(0)) revert NoSession();
         Sleeve storage s = sleeves[openId];
-        (inPositions,) = _principal(s, sRef);
+        uint256 pt0;
+        (inPositions, pt0) = _principal(s, sRef);
         // the sleeve's idle is only written back at the end, so correct the book for what our calls have moved
-        int256 nav = int256(_bookNav(s.book, sRef)) + _signedVal(sNet0, sRef, true) + _signedVal(sNet1, sRef, false);
-        cap = _positionCap(s, nav > 0 ? uint256(nav) : 0, sRef);
+        int256 nav = int256(_bookNav(s.book, sRef, openId, inPositions)) + _signedVal(sNet0, sRef, true)
+            + _signedVal(sNet1, sRef, false);
+        cap = _positionCap(s, nav > 0 ? uint256(nav) : 0, sRef, inPositions, pt0);
     }
 
     function _signedVal(int256 a, uint160 p, bool isToken0) private pure returns (int256) {
@@ -339,6 +394,24 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
     function bookNav(uint8 book) external view settled returns (uint256) {
         (uint160 p,,, bool bad) = _read();
         return bad ? 0 : _bookNav(book, p);
+    }
+
+    // the crash limit on a resting sleeve, at the feed's price right now: what its positions are worth, and the most
+    // they may be worth. positionLimit() is the same question asked from inside a session; this is the one a depositor
+    // can ask between checks. `ok` is false while the feed is unusable, so a caller never reads a bad price as "no cap"
+    function positionCap(uint32 id)
+        external
+        view
+        settled
+        returns (uint256 inPositions, uint256 cap, bool ok)
+    {
+        (uint160 p,,, bool bad) = _read();
+        if (bad) return (0, 0, false);
+        Sleeve storage s = sleeves[id];
+        uint256 pt0;
+        (inPositions, pt0) = _principal(s, p);
+        cap = _positionCap(s, _bookNav(s.book, p), p, inPositions, pt0);
+        ok = true;
     }
 
     function pendingTranches(uint32 id) external view returns (uint256) {

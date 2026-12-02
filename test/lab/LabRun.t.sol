@@ -15,6 +15,22 @@ contract LabRun is LabWorld {
         _build(d);
         _plug(LabStrategy(deployCode(who)), vm.envOr("LAB_CAPITAL_USD", uint256(100_000)));
         _print(_play(d, 0));
+        _probe("nBars");
+        _probe("nOk");
+        _probe("nIn");
+        _probe("lastS2");
+        _probe("maxS2");
+        _probe("minS2");
+        _probe("lastW");
+    }
+
+    // a strategy may expose extra counters for the report; print them when it does
+    function _probe(string memory k) internal view {
+        (bool ok, bytes memory d) =
+            address(strat).staticcall(abi.encodeWithSelector(bytes4(keccak256(bytes(string.concat(k, "()"))))));
+        if (ok && d.length == 32) {
+            console2.log(string.concat("R ", k, "=", vm.toString(abi.decode(d, (uint256)))));
+        }
     }
 
     function _kv(string memory k, uint256 v) internal pure {

@@ -98,32 +98,23 @@ contract FlawsTest is Fixture {
         c.run(id, abi.encode(ops));
     }
 
-    function test_flaw4_holdingTheYardstickMixEarnsNothing() public {
+    // KNOWN COST of comparing with full range alone (since 2026-12-01). the old score compared with this very mix, so
+    // holding it earned nothing. now a static mix that beats the reserve AND makes money grows, and is charged for, with
+    // no management at all. that is wanted for a better range (test/evidence W2) and it is the price of it: in a market
+    // that suits narrow ranges, as here (calm, the price keeps coming back), anyone can get it
+    function test_flaw4_aHeldMixOfNarrowerRangesIsPaidWhenItBeatsTheReserve() public {
         _boot();
-        uint8 m = c.createBook();
-        c.bootstrap(m, 500e18, 500e18, address(this));
         uint32 a = _holdTheMix(0);
-        uint32 b = _holdTheMix(m);
         _poke();
         for (uint256 r; r < 6; ++r) {
             _volume(2, 2e19);
-            vm.recordLogs();
             _poke();
-            int256 x = _lastExcess(b);
-            // level to within the 0.1% of idle the sizing leaves behind: never above, barely below
-            assertLe(x, 1e12);
-            assertGt(x, -2e13);
         }
-        for (uint256 i; i < 2; ++i) {
-            Sleeve memory s = c.getSleeve(i == 0 ? a : b);
-            assertLe(s.W, WAD);
-            assertGt(s.W, (WAD * 97) / 100);
-        }
-        assertEq(c.getBook(0).escrow + c.getBook(m).escrow, 0); // and nobody is charged a fee
+        assertGt(c.getSleeve(a).W, WAD, "grew without ever moving");
+        assertGt(c.getBook(0).escrow, 0, "and a fee was charged for it");
     }
 
-    // NOT guaranteed, and pinned here so nobody assumes it is: ONE of the bands held alone does earn in a market that
-    // happens to suit that width, because it beats the average of the four. same for any other single width
+    // the same for any single static width in a market that happens to suit it
     function test_flaw4_oneBandAloneCanStillEarnWhenTheMarketSuitsIt() public {
         _boot();
         uint32 id = c.openSleeve(0, address(batch), 3e18, MIN_BOND);

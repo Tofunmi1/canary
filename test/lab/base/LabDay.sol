@@ -10,6 +10,7 @@ struct Day {
     uint256 last;
     uint256 timestamp;
     uint256 ownSeeds;
+    uint256 protocolDiv; // the protocol took 1/this of every fee. 0 = nothing
     int256[] seedLo;
     int256[] seedHi;
     uint256[] seedL;
@@ -40,6 +41,7 @@ library DayReader {
         d.last = vm.parseJsonUint(j, ".lastBlock");
         d.timestamp = vm.parseJsonUint(j, ".timestamp");
         d.ownSeeds = vm.parseJsonUint(j, ".seed_own");
+        d.protocolDiv = vm.parseJsonUint(j, ".protocolDiv");
         d.seedLo = vm.parseJsonIntArray(j, ".seed_lo");
         d.seedHi = vm.parseJsonIntArray(j, ".seed_hi");
         d.seedL = vm.parseJsonUintArray(j, ".seed_L");

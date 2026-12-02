@@ -87,7 +87,10 @@ abstract contract CanaryOnMainnet is Test {
             pokeGate: 0, pokeBackstop: 6 hours, pokeCooldown: 5 minutes, pokeRewardBps: 800,
             feePhi: 2e17, vestSecs: 21 days, sessionDev: 1e16,
             baseFee: 500, capFee: 10000, alpha: 5e17,
-            band0: 120, band1: 600, band2: 1800
+            behindPerYear: 2e16, behindWindow: 30 days,
+            runLossPerDay: type(uint256).max,
+            marginMaxS2: 0,
+            marginBar: 1 hours
         });
         Currency c0 = Currency.wrap(USDC);
         Currency c1 = Currency.wrap(WETH);
@@ -327,29 +330,7 @@ abstract contract UsdcVaultOnCanary is CanaryOnMainnet {
     }
 }
 
-contract SteakhouseUsdcOnCanary is UsdcVaultOnCanary {
-    function _receipt() internal pure override returns (address) {
-        return 0xBEEF01735c132Ada46AA9aA4c54623cAA92A64CB;
-    }
-}
-
-contract GauntletUsdcPrimeOnCanary is UsdcVaultOnCanary {
-    function _receipt() internal pure override returns (address) {
-        return 0xdd0f28e19C1780eb6396170735D45153D261490d;
-    }
-}
-
-contract SteakhouseEthOnCanary is CanaryOnMainnet {
-    function _receipt() internal pure override returns (address) {
-        return 0xBEEf050ecd6a16c4e7bfFbB52Ebba7846C4b8cD4;
-    }
-
-    function _amounts(Sleeve memory s) internal pure override returns (uint256, uint256) {
-        return (0, s.idle1 / 2);
-    }
-}
-
-// ---------------------------------------------------------------- other protocols. nothing written for any of them
+// ---------------------------------------------------------------- vaults of other protocols. nothing written for any
 
 abstract contract WethVaultOnCanary is CanaryOnMainnet {
     function _amounts(Sleeve memory s) internal pure override returns (uint256, uint256) {

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.38;
+import {IPoolManager} from "v4-core/interfaces/IPoolManager.sol";
+import {PoolSwapTest} from "v4-core/test/PoolSwapTest.sol";
+import {TickMath} from "v4-core/libraries/TickMath.sol";
 
 import {Vm} from "forge-std/Vm.sol";
 import {CanaryBase} from "../src/CanaryBase.sol";
@@ -24,10 +27,10 @@ contract ScoringTest is Fixture {
         _poke();
     }
 
-    // way off the price: earns nothing while the yardstick earns
+    // way off the price: earns nothing while the reserve earns
     function _bleed(uint32 id) internal {
         _move(id, 120, 720);
-        _volume(24, 2e19); // the yardstick is an average now, it takes more volume to be 0.5% behind it
+        _volume(24, 2e19);
         _syncOracle();
     }
 
@@ -77,13 +80,11 @@ contract ScoringTest is Fixture {
         assertEq(c.getSleeve(id).W, Wealth.step(WAD, x, 5e15, cOpen, 50e18));
     }
 
-    function test_theYardstickKeepsItsRangesReadable() public {
+    function test_theYardstickOpensAtTheFeedPrice() public {
         _tight();
         Bench memory b = c.getBench();
         assertEq(b.sqrtR, SQRT_1);
-        assertEq(b.bands[0].lo, -120);
-        assertEq(b.bands[0].hi, 120);
-        assertEq(b.bands[2].lo, -1800);
+        assertEq(b.openedAt, vm.getBlockTimestamp());
         _assertSolvent();
     }
 
@@ -120,9 +121,22 @@ contract ScoringTest is Fixture {
         c.stop(id);
     }
 
+    // a REAL loss past the clip: the price runs about 3% through a narrow range. (being 0.5% behind took only busy
+    // narrow ranges while the score compared with an average of them. against full range it takes losing money)
+    function _crash(uint32 id) internal {
+        _move(id, -60, 120);
+        swapRouter.swap(
+            key,
+            IPoolManager.SwapParams(false, -1e27, TickMath.getSqrtPriceAtTick(300)),
+            PoolSwapTest.TestSettings(false, false),
+            ""
+        );
+        _syncOracle();
+    }
+
     function test_stopTakesTheLossAndTheSleeveSitsOut() public {
         uint32 id = _tight();
-        _bleed(id);
+        _crash(id);
         c.stop(id);
         Sleeve memory s = c.getSleeve(id);
         assertLt(s.W, WAD);
@@ -134,7 +148,7 @@ contract ScoringTest is Fixture {
     // stopped mid epoch: it paid for that stretch already, the next poke must not charge it again
     function test_aStoppedSleeveIsNotScoredTwiceForTheSameEpoch() public {
         uint32 id = _tight();
-        _bleed(id);
+        _crash(id);
         c.stop(id);
         Sleeve memory a = c.getSleeve(id);
         _volume(4, 2e19);

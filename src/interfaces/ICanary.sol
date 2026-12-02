@@ -12,9 +12,12 @@ interface ICanary {
     function exit(uint8 book, uint256 units, address to) external;
     function refill(uint8 book) external;
 
+    // the margin: one reading per bar, and the number it produces
+    function observe() external;
+    function marginS2() external view returns (uint256 s2, uint256 bars);
+
     // sleeves
-    function openSleeve(uint8 book, address strategy, uint256 value1, uint256 bond) external returns (uint32 id);
-    function fund(uint32 id, uint256 value1) external;
+    function openSleeve(uint8 book, address strategy, uint256 value1, uint256 bond) external returns (uint32 id);    function fund(uint32 id, uint256 value1) external;
     function release(uint32 id, uint16 bps) external;
     function setStrategy(uint32 id, address strategy) external;
     function close(uint32 id) external;
@@ -28,6 +31,7 @@ interface ICanary {
     function swap(bool zeroForOne, int256 amountSpecified, uint160 priceLimit) external returns (int256 got0, int256 got1);
     function inventory() external view returns (int256 a0, int256 a1);
     function positionLimit() external view returns (uint256 inPositions, uint256 cap);
+    function positionCap(uint32 id) external view returns (uint256 inPositions, uint256 cap, bool ok);
 
     // automatic runs, off unless a curator switches a sleeve on AND the admin allowed its strategy
     function setAuto(uint32 id, int24 trigger, uint32 cooldown) external;

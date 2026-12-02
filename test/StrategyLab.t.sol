@@ -163,12 +163,11 @@ contract StrategyLab is Fixture {
     }
 
     // ---------------------------------------------------------------- what the yardstick is made of
-    // the four component returns of the running epoch at the feed price, worked out the same way the hook does it
+    // the full range return of the running epoch at the feed price, worked out the same way the hook does it. the three
+    // other columns were the narrower ranges the score used before 2026-12-01: always 0 now, kept so logs still parse
     function _components(uint160 p) internal view returns (int256[4] memory h) {
         Bench memory b = c.getBench();
-        uint256 ratio = Score.priceRatio(p, b.sqrtR);
-        h[0] = _fullRet(b, p, ratio);
-        for (uint256 i; i < 3; ++i) h[i + 1] = _bandRet(b.bands[i], b.sqrtR, p, ratio);
+        h[0] = _fullRet(b, p, Score.priceRatio(p, b.sqrtR));
     }
 
     function _fullRet(Bench memory b, uint160 p, uint256 ratio) internal view returns (int256) {
@@ -178,15 +177,6 @@ contract StrategyLab is Fixture {
             g1 -= b.g1;
         }
         return _ret(-887220, 887220, b.sqrtR, p, ratio, g0, g1);
-    }
-
-    function _bandRet(Band memory b, uint160 open_, uint160 p, uint256 ratio) internal view returns (int256) {
-        (uint256 g0, uint256 g1) = manager.getFeeGrowthInside(key.toId(), b.lo, b.hi);
-        unchecked {
-            g0 -= b.g0;
-            g1 -= b.g1;
-        }
-        return _ret(b.lo, b.hi, open_, p, ratio, g0, g1);
     }
 
     function _ret(int24 lo, int24 hi, uint160 open_, uint160 p, uint256 ratio, uint256 g0, uint256 g1)

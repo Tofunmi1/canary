@@ -102,13 +102,14 @@ abstract contract Fixture is Test {
     }
 
     function _deployHook(Config memory cfg) internal {
-        address b = address(new LogicBooks(manager, key.currency0, key.currency1, key.fee, 60, oracle, address(this), cfg));
-        address s = address(new LogicSleeves(manager, key.currency0, key.currency1, key.fee, 60, oracle, address(this), cfg));
-        address r = address(new LogicScore(manager, key.currency0, key.currency1, key.fee, 60, oracle, address(this), cfg));
-        address o = address(new LogicOutside(manager, key.currency0, key.currency1, key.fee, 60, oracle, address(this), cfg));
+        int24 sp = key.tickSpacing;
+        address b = address(new LogicBooks(manager, key.currency0, key.currency1, key.fee, sp, oracle, address(this), cfg));
+        address s = address(new LogicSleeves(manager, key.currency0, key.currency1, key.fee, sp, oracle, address(this), cfg));
+        address r = address(new LogicScore(manager, key.currency0, key.currency1, key.fee, sp, oracle, address(this), cfg));
+        address o = address(new LogicOutside(manager, key.currency0, key.currency1, key.fee, sp, oracle, address(this), cfg));
         deployCodeTo(
             "CanaryHook.sol:CanaryHook",
-            abi.encode(manager, key.currency0, key.currency1, key.fee, int24(60), oracle, address(this), cfg, b, s, r, o),
+            abi.encode(manager, key.currency0, key.currency1, key.fee, sp, oracle, address(this), cfg, b, s, r, o),
             HOOK
         );
         hook = CanaryHook(HOOK);
@@ -124,7 +125,10 @@ abstract contract Fixture is Test {
             pokeGate: 0, pokeBackstop: 6 hours, pokeCooldown: 5 minutes, pokeRewardBps: 800,
             feePhi: 2e17, vestSecs: 21 days, sessionDev: 1e16,
             baseFee: 3000, capFee: 10000, alpha: 5e17,
-            band0: 120, band1: 600, band2: 1800
+            behindPerYear: 2e16, behindWindow: 30 days,
+            runLossPerDay: type(uint256).max, // off, most tests trade far harder than a real day
+            marginMaxS2: 0, // off by default: a fixture opens sleeves before any window exists
+            marginBar: 1 hours
         });
     }
 

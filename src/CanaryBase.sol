@@ -36,9 +36,8 @@ abstract contract CanaryBase is ICanaryTypes {
     using SafeCast for uint256;
 
     uint256 internal constant WAD = 1e18;
-    uint128 internal constant UNIT_L = 1e24; // size of the virtual benchmark positions, only ratios matter
+    uint128 internal constant UNIT_L = 1e24; // size of the pretend positions compared against, only ratios matter
     uint256 internal constant Q96 = 1 << 96;
-    bytes32 internal constant BENCH_SALT = keccak256("canary.bench");
 
     // what runs inside the manager's unlock
     uint8 internal constant A_BOOT = 0;
@@ -72,14 +71,16 @@ abstract contract CanaryBase is ICanaryTypes {
     uint256 internal immutable POKE_COOLDOWN;
     uint256 internal immutable POKE_REWARD_BPS;
     uint256 internal immutable FEE_PHI;
+    uint256 internal immutable BEHIND_PER_YEAR;
+    uint256 internal immutable BEHIND_WINDOW;
+    uint256 internal immutable RUN_LOSS_PER_DAY;
+    uint256 internal immutable GATE_S2;
+    uint256 internal immutable MARGIN_BAR;
     uint256 internal immutable VEST_SECS;
     uint256 internal immutable SESSION_DEV;
     uint24 internal immutable BASE_FEE;
     uint24 internal immutable CAP_FEE;
     uint256 internal immutable ALPHA;
-    int24 internal immutable BAND0;
-    int24 internal immutable BAND1;
-    int24 internal immutable BAND2;
     Currency internal immutable C0;
     Currency internal immutable C1;
     uint24 internal immutable FEE_FLAG;
@@ -105,10 +106,13 @@ abstract contract CanaryBase is ICanaryTypes {
 
     uint32 public nextId;
     uint32[] internal live; // ids of the open sleeves, at most MAX_LIVE
+    mapping(uint32 => uint256) internal livePos; // index in live, plus one. so closing one doesnt search
     mapping(uint32 => Sleeve) internal sleeves;
     mapping(uint32 => Tranche[]) internal tr;
     mapping(uint32 => uint256) internal trHead;
     uint256 public bondTotal;
+    // per BOOK on purpose: a new sleeve, a new record or new strategy code doesnt get a new one
+    mapping(uint8 => RunSpend) public runSpend;
 
     // automatic runs: a swap triggers the same session run() would
     mapping(uint32 => AutoRule) public autoRule;
@@ -158,7 +162,6 @@ abstract contract CanaryBase is ICanaryTypes {
     mapping(uint8 => uint256) internal parkedBits; // slots a book has something parked in
 
     Bench internal bench;
-    mapping(bytes32 => bool) internal keptRange; // ranges that hold a 1 wei position so their fee growth stays readable
 
     bool public feeLive;
     uint256 public liveAt;
@@ -174,6 +177,7 @@ abstract contract CanaryBase is ICanaryTypes {
     int256 transient sFee0; // fees they pulled out on the way
     int256 transient sFee1;
     uint160 transient sRef; // reference price the session is held to
+    bool transient sRisked; // this session swapped or added to a position
 
     error NotManager();
     error NotAdmin();
@@ -203,6 +207,7 @@ abstract contract CanaryBase is ICanaryTypes {
     error NoReserve();
     error TransferFailed();
     error StillHeld(); // a receipt with shares still owed to someone cant be retired
+    error RunLossLimit(uint256 used, uint256 limit); // the book has lost enough to runs for now
     error Quote(uint256 got0, uint256 got1); // how a trial redemption hands its result back
     event ScoringSet(address indexed vault, bool on, bool reports, uint16 hurdleBps);
 
@@ -210,6 +215,12 @@ abstract contract CanaryBase is ICanaryTypes {
     event Exit(uint8 indexed book, address indexed owner, address to, uint256 units);
     event SleeveOpened(uint32 indexed id, uint8 indexed book, address indexed curator, address strategy);
     event SleeveClosed(uint32 indexed id);
+    event StrategySet(uint32 indexed id, address indexed from, address indexed to);
+    event Funded(uint32 indexed id, uint256 value1, uint256 got0, uint256 got1);
+    event Released(uint32 indexed id, uint16 bps, uint256 back0, uint256 back1);
+    event BondPosted(uint32 indexed id, uint256 amount, uint256 total);
+    event BondWithdrawn(uint32 indexed id, uint256 amount);
+    event Refilled(uint8 indexed book, uint256 cash0, uint256 cash1);
     event Session(uint32 indexed id, address indexed caller, uint256 valueBefore, uint256 valueAfter);
     event Stopped(uint32 indexed id);
     event Deleveraged(uint32 indexed id);
@@ -221,6 +232,7 @@ abstract contract CanaryBase is ICanaryTypes {
     event FeeDebt(uint32 indexed id, uint256 value);
     event FeeDebtPaid(uint32 indexed id, uint256 value);
     event BondSlashed(uint32 indexed id, uint256 slashed, uint256 forgiven);
+    event LeaseSettled(uint32 indexed id, uint256 owed, uint256 slashed, uint256 forgiven);
     event FeeMode(bool live);
     event AutoSet(uint32 indexed id, int24 trigger, uint32 cooldown);
     event AutoAllowed(address indexed strategy, bool allowed);
@@ -260,9 +272,11 @@ abstract contract CanaryBase is ICanaryTypes {
         BASE_FEE = cfg.baseFee;
         CAP_FEE = cfg.capFee;
         ALPHA = cfg.alpha;
-        BAND0 = cfg.band0;
-        BAND1 = cfg.band1;
-        BAND2 = cfg.band2;
+        BEHIND_PER_YEAR = cfg.behindPerYear;
+        BEHIND_WINDOW = cfg.behindWindow;
+        RUN_LOSS_PER_DAY = cfg.runLossPerDay;
+        GATE_S2 = cfg.marginMaxS2;
+        MARGIN_BAR = cfg.marginBar;
         RES_LO = TickMath.minUsableTick(spacing);
         RES_HI = TickMath.maxUsableTick(spacing);
         sqrtMin = TickMath.getSqrtPriceAtTick(TickMath.minUsableTick(spacing));
@@ -360,14 +374,14 @@ abstract contract CanaryBase is ICanaryTypes {
     }
 
     function _collectSleeve(Sleeve storage s) internal {
-        uint256 n = s.ranges.length;
-        for (uint256 i; i < n; ++i) {
-            Range memory r = s.ranges[i];
-            (, BalanceDelta fees) = _modify(r.lo, r.hi, 0, _ssalt(s.id));
-            (uint256 f0, uint256 f1) = _routeFees(s.book, fees);
-            s.credit0 += f0;
-            s.credit1 += f1;
-        }
+        _resize(s, 0, 1, false);
+    }
+
+    function _collectRange(Sleeve storage s, int24 lo, int24 hi) private {
+        (, BalanceDelta fees) = _modify(lo, hi, 0, _ssalt(s.id));
+        (uint256 f0, uint256 f1) = _routeFees(s.book, fees);
+        s.credit0 += f0;
+        s.credit1 += f1;
     }
 
     // change one range of a sleeve, keeping its range list. returns the principal moved
@@ -396,16 +410,30 @@ abstract contract CanaryBase is ICanaryTypes {
         s.ranges.push(Range(lo, hi, uint256(dl).toUint128()));
     }
 
-    // positions out, tokens into the sleeve's idle. num/den of every range
-    function _unwind(Sleeve storage s, uint256 num, uint256 den) internal {
+    // THE walk that touches a sleeve's positions: num/den of every range, taken out or (add) put in on top. returns
+    // the principal that moved, always positive. adding rounds up so the newcomer pays the dust, removing rounds down.
+    // num = 0 only takes the fees. goes backwards because an emptied range drops out of the list
+    function _resize(Sleeve storage s, uint256 num, uint256 den, bool add) internal returns (uint256 a0, uint256 a1) {
         for (uint256 i = s.ranges.length; i > 0; --i) {
             Range memory r = s.ranges[i - 1];
-            uint128 cut = FullMath.mulDiv(r.L, num, den).toUint128();
-            if (cut == 0) continue;
-            (int256 p0, int256 p1,,) = _changeRange(s, r.lo, r.hi, -int256(uint256(cut)));
-            s.idle0 += uint256(p0);
-            s.idle1 += uint256(p1);
+            if (num == 0) {
+                _collectRange(s, r.lo, r.hi);
+                continue;
+            }
+            uint128 part = (add ? FullMath.mulDivRoundingUp(r.L, num, den) : FullMath.mulDiv(r.L, num, den)).toUint128();
+            if (part == 0) continue;
+            int256 dl = int256(uint256(part));
+            (int256 p0, int256 p1,,) = _changeRange(s, r.lo, r.hi, add ? dl : -dl);
+            a0 += uint256(add ? -p0 : p0);
+            a1 += uint256(add ? -p1 : p1);
         }
+    }
+
+    // positions out, tokens into the sleeve's idle
+    function _unwind(Sleeve storage s, uint256 num, uint256 den) internal {
+        (uint256 a0, uint256 a1) = _resize(s, num, den, false);
+        s.idle0 += a0;
+        s.idle1 += a1;
     }
 
     // ---- valuation, always at the reference price
@@ -418,15 +446,45 @@ abstract contract CanaryBase is ICanaryTypes {
         return Score.valueAtR(L, TickMath.getSqrtPriceAtTick(lo), TickMath.getSqrtPriceAtTick(hi), p);
     }
 
-    // positions only, no fees and no idle
-    function _principal(Sleeve storage s, uint160 p) internal view returns (uint256 v, uint256 t0) {
+    struct Seen {
+        uint256 v; // positions at p
+        uint256 t0; // their token0 part
+        uint256 v2; // positions at a second price
+        uint256 fee0; // uncollected fees, in tokens
+        uint256 fee1;
+    }
+
+    // THE walk that reads a sleeve's positions. only does what is asked: p = 0 skips the valuing, p2 = 0 the second
+    // price, and fees (a call to the manager per range) only when wanted
+    function _walkRanges(Sleeve storage s, uint160 p, uint160 p2, bool fees) internal view returns (Seen memory o) {
         uint256 n = s.ranges.length;
         for (uint256 i; i < n; ++i) {
             Range memory r = s.ranges[i];
-            (uint256 vi, uint256 ti) = _rangeValue(r.L, r.lo, r.hi, p);
-            v += vi;
-            t0 += ti;
+            if (p != 0) {
+                uint160 lo = TickMath.getSqrtPriceAtTick(r.lo);
+                uint160 hi = TickMath.getSqrtPriceAtTick(r.hi);
+                (uint256 v, uint256 t0) = Score.valueAtR(r.L, lo, hi, p);
+                o.v += v;
+                o.t0 += t0;
+                if (p2 != 0) {
+                    (v,) = Score.valueAtR(r.L, lo, hi, p2);
+                    o.v2 += v;
+                }
+            }
+            if (fees) {
+                (, uint256 last0, uint256 last1) =
+                    manager.getPositionInfo(_pid(), address(this), r.lo, r.hi, _ssalt(s.id));
+                (uint256 f0, uint256 f1) = _feesSince(r.L, r.lo, r.hi, last0, last1);
+                o.fee0 += f0;
+                o.fee1 += f1;
+            }
         }
+    }
+
+    // positions only, no fees and no idle
+    function _principal(Sleeve storage s, uint160 p) internal view returns (uint256 v, uint256 t0) {
+        Seen memory o = _walkRanges(s, p, 0, false);
+        return (o.v, o.t0);
     }
 
     function _feesSince(uint128 L, int24 lo, int24 hi, uint256 g0, uint256 g1) internal view returns (uint256, uint256) {
@@ -442,20 +500,22 @@ abstract contract CanaryBase is ICanaryTypes {
 
     // everything the score looks at: positions + their uncollected fees + credit + idle. also its token0 part
     function _sleeveValue(Sleeve storage s, uint160 p) internal view returns (uint256 v, uint256 t0) {
-        (v, t0) = _principal(s, p);
-        uint256 a0 = s.credit0 + s.idle0;
-        uint256 a1 = s.credit1 + s.idle1;
-        uint256 n = s.ranges.length;
-        for (uint256 i; i < n; ++i) {
-            Range memory r = s.ranges[i];
-            (, uint256 last0, uint256 last1) = manager.getPositionInfo(_pid(), address(this), r.lo, r.hi, _ssalt(s.id));
-            (uint256 f0, uint256 f1) = _feesSince(r.L, r.lo, r.hi, last0, last1);
-            a0 += f0;
-            a1 += f1;
-        }
-        uint256 x = _val(a0, 0, p);
+        (v, t0,,) = _look(s, p);
+    }
+
+    // one walk over the ranges for both: the whole sleeve (v, t0) and what _principal would say (pv, pt0), so a
+    // caller that needs both doesnt walk them again
+    function _look(Sleeve storage s, uint160 p)
+        internal
+        view
+        returns (uint256 v, uint256 t0, uint256 pv, uint256 pt0)
+    {
+        Seen memory o = _walkRanges(s, p, 0, true);
+        (pv, pt0) = (o.v, o.t0);
+        uint256 x = _val(s.credit0 + s.idle0 + o.fee0, 0, p);
         // a scored outside position is part of the sleeve, at its last mark (0 for everything else)
-        return (v + x + a1 + outside[s.id].mark, t0 + x);
+        v = pv + x + s.credit1 + s.idle1 + o.fee1 + outside[s.id].mark;
+        t0 = pt0 + x;
     }
 
     // what the sleeve holds that belongs to it right now (credit already sits in book cash, so it is not counted)
@@ -465,29 +525,98 @@ abstract contract CanaryBase is ICanaryTypes {
     }
 
     function _bookNav(uint8 book, uint160 p) internal view returns (uint256 nav) {
+        return _bookNav(book, p, 0, 0);
+    }
+
+    // same, when the caller already has the position value of sleeve `known` at p (ids start at 1, 0 = none)
+    function _bookNav(uint8 book, uint160 p, uint32 known, uint256 knownPv) internal view returns (uint256 nav) {
         Book storage k = books[book];
         nav = _val(k.cash0, k.cash1, p);
         if (k.reserveL != 0) {
             (uint256 rv,) = Score.valueAtR(k.reserveL, sqrtMin, sqrtMax, p);
             nav += rv;
         }
+        nav += _sumSleeves(book, _navOf, Look(p, known, knownPv));
+    }
+
+    function _navOf(Sleeve storage s, Look memory x) private view returns (uint256) {
+        return s.id == x.known ? x.knownPv + _val(s.idle0, s.idle1, x.p) : _holdings(s, x.p);
+    }
+
+    // ---- THE two loops over open sleeves: one that adds something up, one that does something. a job is a function
+    // handed in, with whatever it needs in a struct
+
+    uint8 internal constant ALL_BOOKS = type(uint8).max;
+
+    // what a reading job needs
+    struct Look {
+        uint160 p;
+        uint32 known;
+        uint256 knownPv;
+    }
+
+    // running totals while walking a book on deposit / exit, in a struct to keep the stack small
+    struct Flow {
+        address who; // who pays on the way in, who receives on the way out
+        uint256 units;
+        uint256 total;
+        uint256 a0;
+        uint256 a1;
+        uint256 cash0;
+        uint256 cash1;
+    }
+
+    // what a doing job needs. each uses the few fields it cares about
+    struct Job {
+        uint160 p;
+        bool noCredit;
+        int256 yard;
+        int256 full;
+        uint256[MAX_BOOKS] navs;
+        Flow flow;
+    }
+
+    function _sumSleeves(
+        uint8 book,
+        function(Sleeve storage, Look memory) internal view returns (uint256) one,
+        Look memory x
+    ) internal view returns (uint256 total) {
         uint256 n = live.length;
         for (uint256 i; i < n; ++i) {
             Sleeve storage s = sleeves[live[i]];
-            if (s.book == book) nav += _holdings(s, p);
+            if (book == ALL_BOOKS || s.book == book) total += one(s, x);
         }
+    }
+
+    // a step must not open or close sleeves, the list is being walked
+    function _eachSleeve(uint8 book, function(Sleeve storage, Job memory) internal step, Job memory j) internal {
+        uint256 n = live.length;
+        for (uint256 i; i < n; ++i) {
+            Sleeve storage s = sleeves[live[i]];
+            if (book == ALL_BOOKS || s.book == book) step(s, j);
+        }
+    }
+
+    function _collectStep(Sleeve storage s, Job memory) internal {
+        _collectSleeve(s);
     }
 
     // ---- score baseline. these two are the only places it changes
 
     // book the exposure pnl so far at price p, then remember the exposure the sleeve has from here on
     function _mark(Sleeve storage s, uint160 p) internal {
-        s.carry += Score.exposurePnlSigned(s.token0Value, Score.priceRatio(p, s.mark));
+        uint256 ratio = Score.priceRatio(p, s.mark);
+        s.carry += Score.exposurePnlSigned(s.token0Value, ratio);
         s.mark = p;
     }
 
     function _setExposure(Sleeve storage s, uint160 p) internal {
         (, uint256 t0) = _sleeveValue(s, p);
+        _setExposure(s, p, t0);
+    }
+
+    // t0 = the token0 part from _sleeveValue / _look at p, taken after the last change to ranges, idle or credit
+    function _setExposure(Sleeve storage s, uint160 p, uint256 t0) internal {
         int256 e = outside[s.id].exp0; // negative for a short or a borrow, which is what lets a hedge net out
         int256 ev = e >= 0 ? int256(_val(uint256(e), 0, p)) : -int256(_val(uint256(-e), 0, p));
         s.token0Value = int256(t0) + ev;
@@ -554,9 +683,14 @@ abstract contract CanaryBase is ICanaryTypes {
     }
 
     // positions are additionally held to stressShare of the book lost in the gap
-    function _positionCap(Sleeve storage s, uint256 nav, uint160 p) internal view returns (uint256 cap) {
+    // pv, pt0 = _principal(s, p)
+    function _positionCap(Sleeve storage s, uint256 nav, uint160 p, uint256 pv, uint256 pt0)
+        internal
+        view
+        returns (uint256 cap)
+    {
         cap = _wealthCap(s.W, nav);
-        uint256 loss = _gapLoss(s, p);
+        uint256 loss = _gapLoss(s, p, pv, pt0);
         if (loss != 0) {
             uint256 c = FullMath.mulDiv(FullMath.mulDiv(nav, STRESS_SHARE, WAD), WAD, loss);
             if (c < cap) cap = c;
@@ -564,20 +698,34 @@ abstract contract CanaryBase is ICanaryTypes {
     }
 
     // worst hedged shortfall of the positions against full range if the price gaps either way, as a WAD fraction
-    function _gapLoss(Sleeve storage s, uint160 p) internal view returns (uint256 worst) {
-        (uint256 v, uint256 t0) = _principal(s, p);
+    function _gapLoss(Sleeve storage s, uint160 p, uint256 v, uint256 t0) internal view returns (uint256) {
         if (v == 0) return 0;
-        (uint256 tv, uint256 tt0) = Score.valueAtR(UNIT_L, sqrtMin, sqrtMax, p);
-        uint256 d = Score.delta(v, t0);
-        uint256 td = Score.delta(tv, tt0);
-        for (uint256 k; k < 2; ++k) {
-            uint160 g = _gap(p, k == 0 ? SQ_UP : SQ_DN);
-            uint256 ratio = Score.priceRatio(g, p);
-            (uint256 vg,) = _principal(s, g);
-            (uint256 tvg,) = Score.valueAtR(UNIT_L, sqrtMin, sqrtMax, g);
-            int256 short_ = Score.hedged(tv, td, tvg, ratio) - Score.hedged(v, d, vg, ratio);
-            if (short_ > 0 && uint256(short_) > worst) worst = uint256(short_);
-        }
+        Shock memory b;
+        (b.tv, b.td) = Score.valueAtR(UNIT_L, sqrtMin, sqrtMax, p);
+        b.td = Score.delta(b.tv, b.td);
+        b.v = v;
+        b.d = Score.delta(v, t0);
+        uint160 up = _gap(p, SQ_UP);
+        uint160 dn = _gap(p, SQ_DN);
+        Seen memory o = _walkRanges(s, up, dn, false);
+        uint256 a = _short(b, p, up, o.v);
+        uint256 c = _short(b, p, dn, o.v2);
+        return a > c ? a : c;
+    }
+
+    // full range (tv, td) and the positions (v, d) before the gap
+    struct Shock {
+        uint256 tv;
+        uint256 td;
+        uint256 v;
+        uint256 d;
+    }
+
+    function _short(Shock memory b, uint160 p, uint160 g, uint256 vg) private view returns (uint256) {
+        uint256 ratio = Score.priceRatio(g, p);
+        (uint256 tvg,) = Score.valueAtR(UNIT_L, sqrtMin, sqrtMax, g);
+        int256 x = Score.hedged(b.tv, b.td, tvg, ratio) - Score.hedged(b.v, b.d, vg, ratio);
+        return x > 0 ? uint256(x) : 0;
     }
 
     function _gap(uint160 p, uint256 sq) internal pure returns (uint160) {
@@ -587,12 +735,11 @@ abstract contract CanaryBase is ICanaryTypes {
             : (g < TickMath.MIN_SQRT_PRICE ? TickMath.MIN_SQRT_PRICE : uint160(g));
     }
 
-    // ---- the benchmark: the AVERAGE of full range and the bands, return since this epoch opened. same as putting a
-    // quarter on each when the epoch opens, so it is something you could really have held, picked beforehand.
-    // (it used to be the best of the four picked afterwards. nothing could beat that, see research/YARDSTICK_LAB.md)
+    // ---- the benchmark: full range, which is what the reserve holds. return since this epoch opened
 
-    function _benchReturn(uint160 p) internal view returns (int256) {
-        int256 sum;
+    // yard = with price moves taken out, what the score compares with. full = what it really made, price moves left in,
+    // for the longer limit
+    function _benchReturn(uint160 p) internal view returns (int256 yard, int256 full) {
         uint160 open_ = bench.sqrtR;
         uint256 ratio = Score.priceRatio(p, open_);
         (uint256 g0, uint256 g1) = manager.getFeeGrowthGlobals(_pid());
@@ -606,17 +753,9 @@ abstract contract CanaryBase is ICanaryTypes {
             (uint256 v0, uint256 t0) = Score.valueAtR(UNIT_L, sqrtMin, sqrtMax, open_);
             (uint256 v1,) = Score.valueAtR(UNIT_L, sqrtMin, sqrtMax, p);
             v1 += _val(FullMath.mulDiv(d0, UNIT_L, FixedPoint128.Q128), FullMath.mulDiv(d1, UNIT_L, FixedPoint128.Q128), p);
-            sum = Score.hedged(v0, Score.delta(v0, t0), v1, ratio);
+            yard = Score.hedged(v0, Score.delta(v0, t0), v1, ratio);
+            full = int256(FullMath.mulDiv(v1, WAD, v0)) - int256(WAD);
         }
-        for (uint256 i; i < BANDS; ++i) {
-            Band storage b = bench.bands[i];
-            (int24 lo, int24 hi) = (b.lo, b.hi);
-            (uint256 v0, uint256 t0) = _rangeValue(UNIT_L, lo, hi, open_);
-            (uint256 v1,) = _rangeValue(UNIT_L, lo, hi, p);
-            (uint256 f0, uint256 f1) = _feesSince(UNIT_L, lo, hi, b.g0, b.g1);
-            sum += Score.hedged(v0, Score.delta(v0, t0), v1 + _val(f0, f1, p), ratio);
-        }
-        return sum / int256(BANDS + 1);
     }
 
     // ---- oracle + mode

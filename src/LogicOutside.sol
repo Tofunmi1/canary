@@ -87,10 +87,13 @@ contract LogicOutside is CanaryBase {
             _refresh(sleeves[id], p);
             return;
         }
-        uint256 n = live.length;
-        for (uint256 i; i < n; ++i) {
-            _refresh(sleeves[live[i]], p);
-        }
+        Job memory j;
+        j.p = p;
+        _eachSleeve(ALL_BOOKS, _refreshStep, j);
+    }
+
+    function _refreshStep(Sleeve storage s, Job memory j) private {
+        _refresh(s, j.p);
     }
 
     function _refresh(Sleeve storage s, uint160 p) private {
