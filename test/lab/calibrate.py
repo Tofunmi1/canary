@@ -10,7 +10,8 @@ from prepare import prepare
 
 exact = "--exact" in sys.argv
 rows, failed = [], False
-for src in sorted((LAB / "data/raw").glob("day[0-9].json")):
+days = [p for p in (LAB / "data/raw").glob("day*.json") if re.fullmatch(r"day\d+\.json", p.name)]
+for src in sorted(days, key=lambda p: int(p.stem[3:])):
     info = prepare(src.stem)
     env = dict(os.environ, LAB_REPLAY=f"test/lab/data/raw/{src.stem}.replay.json", LAB_EXACT=str(exact).lower())
     p = subprocess.run(["forge", "test", "--match-contract", "^CalibrateTest$", "-vv", "--gas-limit",

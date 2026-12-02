@@ -16,8 +16,10 @@ ROOT = Path(__file__).resolve().parent
 LAB = ROOT / "test/lab"
 STRATS = LAB / "strategies"
 LEDGER = LAB / "holdout.log"
-# fixed before any strategy ran on them: the four older days for tuning, the four newest held out
-TUNE, HOLDOUT = ["day7", "day6", "day5", "day4"], ["day3", "day2", "day1", "day0"]
+# fixed before any strategy ran on them: the four newest held out, everything older for tuning. day4..day7 were there
+# from the start, day8..day19 were added (2026-11-30) to give tuning more to go on. same date rule, one every 14 days.
+# the held out days and the pass rules did not change
+TUNE, HOLDOUT = [f"day{i}" for i in range(19, 3, -1)], ["day3", "day2", "day1", "day0"]
 NEED_WINS = 3  # of the 4 held out days
 
 

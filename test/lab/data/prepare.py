@@ -113,6 +113,8 @@ def prepare(name):
         "endPrice": str(d["after"]["sqrtP"]),
     }
     n = d["before"]["feeProtocol"]
+    if n % 16 != n >> 4:
+        raise SystemExit("the protocol takes a different share per token that day: the lab copy doesnt handle that")
     out = {
         "startPrice": str(d["before"]["sqrtP"]), "startTick": d["before"]["tick"], "startLiquidity": str(d["before"]["liquidity"]),
         "protocolDiv0": n % 16, "protocolDiv1": n >> 4,
@@ -140,6 +142,8 @@ def flipped(d, out):
         "lo": [-h for h in out["hi"]], "hi": [-l for l in out["lo"]], "dL": out["dL"],
         "zeroForOne": [0 if (k == 0 and z) else (1 if k == 0 else 0) for k, z in zip(out["kind"], out["zeroForOne"])],
         "amountIn": out["amountIn"], "price": [price(p) for p in out["price"]],
+        # the protocol takes 1/n of every fee (0 = none). it has not always been on, so each day says
+        "protocolDiv": out["protocolDiv0"],
         "paid0": out["paid1"], "paid1": out["paid0"], "endPrice": price(out["endPrice"]),
         "firstBlock": d["start"], "lastBlock": d["end"], "timestamp": d["timestamp"],
         # chainlink ETH/USD as raw USDC per raw WETH (taking 1 USDC = 1 dollar)

@@ -32,7 +32,7 @@ Always on: the strategy pays gas for every transaction; before each one an attac
 strategy does during swaps and keep what is profitable.
 
 ## Pass rules (fixed before any strategy saw the held out days)
-Tuning = 4 older days, held out = 4 newer, picked by a date rule. PASS needs all of: nothing reverted; no
+Tuning = 16 older days (4 from the start, 12 added 2026-11-30), held out = the 4 newest, picked by a date rule. PASS needs all of: nothing reverted; no
 liquidation; no perp or borrowed liquidity stand-in used; after gas and attacks, on BOTH groups a better average than
 holding and than a full range position; on the held out days better than each on at least 3 of 4; and no OTHER version
 of the strategy ever looked at the held out days. `holdout.log` is a record to keep you honest, not a lock: renaming the
@@ -45,7 +45,7 @@ It is its own contract with its own tokens: any PoolManager call (`env.manager`)
 
 | venue | status |
 |---|---|
-| `env.lend` | borrow limit and a day of interest checked against real Aave (`LabAaveFork.t.sol`). liquidation closes everything and was NOT compared |
+| `env.lend` | borrow limit, a day of borrow AND deposit interest, and withdrawal checked against real Aave (`LabAaveFork.t.sol`). liquidation closes everything and was NOT compared; lent money is assumed always withdrawable |
 | `env.perp` | **never compared with a real venue.** can run, can never pass |
 | `env.vol` (borrowed liquidity) | same. its premium is tested to be 1.2x a real position's fees, which is a choice, not a market price |
 
@@ -54,6 +54,16 @@ It is its own contract with its own tokens: any PoolManager call (`env.manager`)
 `turned away` = real trades lost because of the strategy's swap callbacks; near 100% means the result is mostly about
 losing the flow. `eth exp`: 0.5 like holding half and half, 0 neutral. The day table shows what ETH did: one big day can
 decide an average.
+
+## What has been found (2026-11-30)
+* **Providing liquidity did not pay here.** `research/fee_vs_lvr.py` on the 16 tuning days: LPs earned 0.55 of what price
+  moves cost them (above 1 on one day only), and no rule for sitting out came out positive; the better ones mostly sat
+  out more. One pool, one estimate of the loss (15 minute prices).
+* **`HoldAndLend` passed** (source e40a289425aa0754, one run of the held out days, `holdout.log`): beat holding and full
+  range on 16/16 tuning and 4/4 held out days, about +0.006% a day over holding at $100,000. It is holding plus Aave's
+  deposit rate, NOT a trading edge. With a daily in and out it needs roughly $20,000 for interest to beat gas ($5,000
+  lost). Risks it doesnt model: Aave itself, money stuck in Aave, rate changes within a day.
+* The held out days have now been seen. A new strategy should get newer days for its own final run.
 
 ## Limits
 One pool. Eight single days is little evidence. Positions start fresh each day. A turn every 15 minutes. The extra
