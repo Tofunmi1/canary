@@ -6,7 +6,23 @@ __pycache__/
 *.pyc
 .env
 
+# forge config dumps and logs pick up API keys from the environment
+**/compiler-config-*.json
+*.log
+
 # lab output; the raw days are fetched by test/lab/data/fetch.py
 test/lab/last_*.json
 test/lab/reports/
 test/lab/data/raw/
+
+# generated books and their LaTeX build files
+docs/handbook/
+docs/brief/
+docs/guide/
+
+# editor files, the compiler binary, and raw data the research scripts fetch
+.vscode/
+soljson-v0.8.38+commit.1835d247.js
+soljson-*.js
+research/**/data/
+research/peg/**/swaps_*.json
