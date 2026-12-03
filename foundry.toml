@@ -9,7 +9,7 @@ via_ir = true
 optimizer = true
 optimizer_runs = 100
 bytecode_hash = "none"
-fs_permissions = [{ access = "read", path = "out" }, { access = "read", path = "test/vectors" }, { access = "read", path = "test/lab/data" }]
+fs_permissions = [{ access = "read", path = "out" }, { access = "read", path = "test/vectors" }, { access = "read", path = "test/lab/data" }, { access = "read-write", path = "app/public/data" }]
 
 [fuzz]
 runs = 512
