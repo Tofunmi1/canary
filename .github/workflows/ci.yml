@@ -1,0 +1,33 @@
+name: ci
+on: [push, pull_request]
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+      # build everything first: a filtered `forge test` only compiles what it thinks it needs, and the tests load
+      # PoolManager from out/
+      - run: forge build
+      # the hook has to fit under the 24,576 byte limit
+      - run: FOUNDRY_PROFILE=deploy forge build --sizes --skip test
+      # the fork tests skip themselves without LAB_FORK_URL; the lab replays need the raw days from data/fetch.py
+      - run: forge test --no-match-path 'test/lab/*' --gas-limit 18446744073709551615 --memory-limit 4294967296
+
+  app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
