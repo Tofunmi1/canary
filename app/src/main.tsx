@@ -1,10 +1,15 @@
-import { Component, StrictMode, type ReactNode } from "react";
+import { Component, StrictMode, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { injected, type Who } from "./chain/core";
 import { short } from "./chain/math";
 import { Landing } from "./landing/Landing";
 import { Live, maybeApp } from "./live/app";
+import { Earn } from "./pages/Earn";
+import { House } from "./pages/House";
+import { Manage } from "./pages/Manage";
 import { NewStrategy } from "./pages/NewStrategy";
+import { Portfolio } from "./pages/Portfolio";
+import { Strategies } from "./pages/Strategies";
 import { StrategyPage } from "./pages/Strategy";
 import { Story } from "./story/Story";
 import { usePath } from "./router";
@@ -12,7 +17,7 @@ import "@fontsource-variable/archivo/standard.css";
 import "./styles.css";
 import "./live.css";
 
-// three pages so far: the landing page at /, the story at /try, one strategy at /strategy/:id
+// three pages: the landing page at /, the story at /try, one strategy at /strategy/:id
 function Account() {
   const app = maybeApp();
   if (!app) return null;
@@ -35,6 +40,31 @@ function Account() {
   );
 }
 
+// the story is the app. everything else is one click further away
+const MORE: [string, string, (p: string) => boolean][] = [
+  ["/earn", "Earn", (p) => p.startsWith("/earn")],
+  ["/portfolio", "Portfolio", (p) => p === "/portfolio"],
+  ["/strategies", "Strategies", (p) => p.startsWith("/strateg")],
+  ["/manage", "Manage", (p) => p.startsWith("/manage")],
+  ["/house", "House", (p) => p.startsWith("/house")],
+];
+
+function More({ path }: { path: string }) {
+  const here = MORE.find(([, , on]) => on(path));
+  return (
+    <details className="more" key={path}>
+      <summary aria-current={here ? "page" : undefined}>{here ? here[1] : "More"}</summary>
+      <div>
+        {MORE.map(([to, name, on]) => (
+          <a key={to} href={to} aria-current={on(path) ? "page" : undefined}>
+            {name}
+          </a>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function Shell({ path, children }: { path: string; children: ReactNode }) {
   return (
     <>
@@ -45,18 +75,24 @@ function Shell({ path, children }: { path: string; children: ReactNode }) {
         <a href="/try" aria-current={path === "/try" ? "page" : undefined}>
           Story
         </a>
+        <More path={path} />
         <span className="side">
           <Account />
         </span>
       </nav>
       {children}
-      <p className="foot">Local test chain, test money.</p>
+      <p className="foot">Local test chain, test money. Test controls are in <a href="/house">the house</a>.</p>
     </>
   );
 }
 
 function Root() {
   const path = usePath().replace(/(.)\/$/, "$1");
+  const oldLiquidity = path === "/earn/deposit" ? "fund" : path === "/earn/range" ? "range" : undefined;
+  // every hook goes above the early return, or going from / to another page changes how many hooks render
+  useEffect(() => {
+    if (oldLiquidity) history.replaceState(null, "", "/earn");
+  }, [oldLiquidity]);
 
   // the front door works with no chain at all
   if (path === "/") return <Landing />;
@@ -67,6 +103,16 @@ function Root() {
     <StrategyPage key={strategy[1]} id={Number(strategy[1])} />
   ) : flow ? (
     <NewStrategy key={flow[1] ?? "new"} id={flow[1] ? Number(flow[1]) : null} />
+  ) : path === "/strategies" ? (
+    <Strategies />
+  ) : path === "/manage" ? (
+    <Manage />
+  ) : path === "/house" ? (
+    <House />
+  ) : path === "/earn" || oldLiquidity ? (
+    <Earn key={path} initialMode={oldLiquidity} />
+  ) : path === "/portfolio" ? (
+    <Portfolio />
   ) : path === "/try" ? (
     <Story />
   ) : (
