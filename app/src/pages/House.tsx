@@ -81,7 +81,7 @@ export function House() {
             <dd>Has tUSDC for safety deposits.</dd>
           </dl>
           <p className="muted">
-            The local chain signs for them. For a clean start, stop and rerun <code>app/local.sh</code>.
+            The test chain signs for them. For a clean start, use "Reset the chain" at the bottom of the page, or reload.
           </p>
         </section>
       </main>

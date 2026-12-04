@@ -13,6 +13,7 @@ import { useApp } from "../live/app";
 import { TxPanel, type Plan } from "../live/TxPanel";
 import { Chart } from "./Chart";
 import { ago, Banner, share } from "../live/bits";
+import { Select } from "../ui/Select";
 
 export const wei = (x: number) => BigInt(Math.round(x * 1e6)) * 10n ** 12n;
 
@@ -448,13 +449,7 @@ function Manage({ s, open }: { s: S; open: (p: Plan) => void }) {
         >
           <label>
             Change preset
-            <select value={preset} onChange={(e) => setPreset(Number(e.target.value))}>
-              {PRESETS.map((p, i) => (
-                <option key={p.name} value={i}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <Select value={preset} onChange={setPreset} options={PRESETS.map((p, i) => ({ value: i, label: p.name }))} />
           </label>
           <button disabled={preset === s.preset}>Change</button>
         </form>

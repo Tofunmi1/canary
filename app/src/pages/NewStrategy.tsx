@@ -13,6 +13,7 @@ import { TxPanel, type Plan } from "../live/TxPanel";
 import { Banner, share } from "../live/bits";
 import { go } from "../router";
 import { wei } from "./Strategy";
+import { Select } from "../ui/Select";
 
 const STEPS = ["Choose", "Open", "Set up", "Place", "Start record"];
 
@@ -194,14 +195,11 @@ function Choose({ chosen, setChosen, next }: { chosen: Choice; setChosen: (c: Ch
         <div className="preset">
           <label>
             Preset
-            <select value={preset} onChange={(e) => setChosen({ kind: "general", preset: Number(e.target.value) })}>
-              {PRESETS.map((p, i) => (
-                <option key={p.name} value={i}>
-                  {p.name}
-                  {p.swaps ? "" : " (no swaps)"}
-                </option>
-              ))}
-            </select>
+            <Select
+              value={preset}
+              onChange={(i) => setChosen({ kind: "general", preset: i })}
+              options={PRESETS.map((p, i) => ({ value: i, label: p.name + (p.swaps ? "" : " (no swaps)") }))}
+            />
           </label>
           <p>{PRESETS[preset].does}</p>
           <p className="muted">
@@ -359,14 +357,11 @@ function Rest({ s, at, open }: { s: Strategy; at: number; open: (p: Plan) => voi
           <div className="preset">
             <label>
               Preset
-              <select value={preset} onChange={(e) => setPreset(Number(e.target.value))}>
-                {PRESETS.map((p, i) => (
-                  <option key={p.name} value={i}>
-                    {p.name}
-                    {p.swaps ? "" : " (no swaps)"}
-                  </option>
-                ))}
-              </select>
+              <Select
+                value={preset}
+                onChange={setPreset}
+                options={PRESETS.map((p, i) => ({ value: i, label: p.name + (p.swaps ? "" : " (no swaps)") }))}
+              />
             </label>
             <p>{PRESETS[preset].does}</p>
           </div>

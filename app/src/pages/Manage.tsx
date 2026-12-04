@@ -1,9 +1,11 @@
 // the manager's page: your strategies, what's next for each, and what is still waiting for you
 import { useEffect, useState } from "react";
+import { hookAbi } from "../chain/abi";
 import { num, same } from "../chain/math";
 import { readStrategy, type Strategy } from "../chain/state";
 import { money } from "../format";
 import { useApp } from "../live/app";
+import { TxPanel, type Plan } from "../live/TxPanel";
 import { Banner, share } from "../live/bits";
 
 const NEXT: Record<Strategy["step"], string> = {
@@ -17,6 +19,7 @@ const NEXT: Record<Strategy["step"], string> = {
 export function Manage() {
   const { d, snap, history, account } = useApp();
   const [closed, setClosed] = useState<Strategy[]>([]);
+  const [plan, setPlan] = useState<Plan | null>(null);
   const open = snap.live.filter((s) => same(s.curator, account.address));
   const mineClosed = [...history.byId.values()].filter((p) => p.closed !== null && same(p.curator, account.address));
 
@@ -32,6 +35,18 @@ export function Manage() {
   const owed = closed.filter((s) => same(s.curator, account.address) && (s.bond > 0 || s.tranches > 0));
   const ready = owed.filter((s) => s.bond > 0 && snap.time >= s.bondUnlock).length;
   const full = snap.live.length >= 5;
+  // only a strategy's own manager can close it. the contract checks that, so nobody can kick out somebody else's
+  const closeIt = (s: Strategy) =>
+    setPlan({
+      title: `Close strategy ${s.id}, ${s.name}`,
+      review: [
+        "If it can be scored, the unfinished period is scored first.",
+        "Its positions come out of the pool and its money goes back to the fund.",
+        `Your safety deposit unlocks ${Math.round(d.bondNotice / 3600)} h later. Closing can't be undone.`,
+      ],
+      steps: [{ label: "Close strategy", call: () => ({ address: d.hook, abi: hookAbi, functionName: "close", args: [s.id] }) }],
+      done: () => ["Closed. Its slot is free. Collect your deposit from the strategy's page when it unlocks."],
+    });
 
   return (
     <>
@@ -43,7 +58,8 @@ export function Manage() {
         </h1>
         <p className="money-line">
           A manager runs a strategy with a small part of the fund's money and posts a safety deposit of at least{" "}
-          {money(num(BigInt(d.minBond)))}. In this fund it may start with {share(num(BigInt(d.w0)))}.
+          {money(num(BigInt(d.minBond)))}. In this fund it may start with {share(num(BigInt(d.w0)))}. It places real v4 ranges and swaps in the pool but never holds the
+          money, and you earn a fee share that vests over 21 days.
           {ready > 0 && ` ${ready === 1 ? "A deposit is" : `${ready} deposits are`} ready to collect.`}
         </p>
         <div className="actions">
@@ -69,6 +85,9 @@ export function Manage() {
                   <span>
                     {NEXT[s.step]}. Holds {money(s.holds)} of {money(s.mayHold)}.
                   </span>
+                  <button type="button" onClick={() => closeIt(s)}>
+                    Close
+                  </button>
                 </li>
               ))}
             </ul>
@@ -101,6 +120,7 @@ export function Manage() {
           </section>
         )}
       </main>
+      {plan && <TxPanel plan={plan} close={() => setPlan(null)} />}
     </>
   );
 }

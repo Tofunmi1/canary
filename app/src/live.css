@@ -622,6 +622,15 @@ main select {
 .foot a {
   color: inherit;
 }
+.foot .linklike {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
 
 .notice {
   padding: 40px clamp(16px, 4vw, 56px);
@@ -1198,44 +1207,6 @@ main .price-box input {
 }
 
 /* ---------------------------------------------------------------- the story */
-.more {
-  position: relative;
-  font-weight: 600;
-}
-.more summary {
-  list-style: none;
-  cursor: pointer;
-  border-bottom: 3px solid transparent;
-}
-.more summary::-webkit-details-marker {
-  display: none;
-}
-.more summary::after {
-  content: " ▾";
-}
-.more summary[aria-current] {
-  border-bottom-color: var(--ink);
-}
-.more > div {
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + 6px);
-  left: 0;
-  display: flex;
-  flex-direction: column;
-  min-width: 170px;
-  background: var(--canary);
-  border: 2px solid var(--ink);
-}
-.top .more > div a {
-  padding: 9px 14px;
-  border: 0;
-}
-.top .more > div a[aria-current] {
-  background: var(--ink);
-  color: var(--canary);
-}
-
 .story-head .steps {
   margin: 16px 0 0;
   font-size: 14px;
@@ -1246,8 +1217,8 @@ main .price-box input {
   font-size: clamp(28px, 3.6vw, 46px);
 }
 .picks {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
   gap: 10px;
   margin-top: 18px;
 }
@@ -1256,7 +1227,6 @@ main .price-box input {
   grid-template-columns: auto 1fr;
   column-gap: 10px;
   align-items: baseline;
-  width: min(330px, 100%);
   padding: 10px 14px;
   border: 2px solid #14242840;
   cursor: pointer;
@@ -1750,4 +1720,19 @@ main .story-tabs button[aria-pressed="true"] {
 }
 .rp-says.out {
   border-left-color: #ff7a6b;
+}
+
+.chart-range {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.chart-range button {
+  padding: 6px 14px;
+  font-size: 14px;
+}
+.chart-range button[aria-pressed="true"] {
+  background: var(--chalk);
+  border-color: var(--chalk);
+  color: var(--ink);
 }

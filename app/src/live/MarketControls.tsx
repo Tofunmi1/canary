@@ -3,6 +3,7 @@ import { useState } from "react";
 import { why } from "../chain/words";
 import { useApp } from "./app";
 import { MARKETS, playMarket } from "./market";
+import { Select } from "../ui/Select";
 
 export function MarketControls() {
   const { d, snap, refresh } = useApp();
@@ -27,13 +28,11 @@ export function MarketControls() {
       <span>tETH is ${snap.price.toLocaleString("en-US", { maximumFractionDigits: 0 })} now</span>
       <label>
         Market
-        <select value={kind} onChange={(e) => setKind(e.target.value as keyof typeof MARKETS)}>
-          {Object.entries(MARKETS).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v.name}
-            </option>
-          ))}
-        </select>
+        <Select
+          value={kind}
+          onChange={(k) => setKind(k as keyof typeof MARKETS)}
+          options={Object.entries(MARKETS).map(([k, v]) => ({ value: k, label: v.name }))}
+        />
       </label>
       <label>
         <input type="checkbox" checked={act} onChange={(e) => setAct(e.target.checked)} />A test runner asks strategies

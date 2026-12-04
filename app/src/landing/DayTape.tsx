@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { loadDays, loadRun, type DayInfo, type Run } from "../data";
 import { clock, hourTicks, money } from "../format";
 import { useWidth } from "../useWidth";
+import { Select } from "../ui/Select";
 
 const PRICE_H = 300;
 const GAP = 26;
@@ -43,6 +44,8 @@ const moveLabel = (m: number) => {
   const p = Math.abs(m * 100).toFixed(1);
   return m < 0 ? `ETH fell ${p}%` : `ETH rose ${p}%`;
 };
+// a range day: ETH ended within 1% of where it started and its high to low was 4% or less. the rule was fixed before looking
+const isRange = (d: DayInfo) => Math.abs(d.move) <= 0.01 && (d.range ?? 1) <= 0.04;
 
 export function DayTape() {
   const [box, width] = useWidth<HTMLDivElement>();
@@ -62,7 +65,7 @@ export function DayTape() {
     loadDays().then(
       (d) => {
         setDays(d);
-        setDay((now) => now ?? d[0]?.day ?? null);
+        setDay((now) => now ?? d.find(isRange)?.day ?? d[0]?.day ?? null);
       },
       () => {},
     );
@@ -171,13 +174,15 @@ export function DayTape() {
           {days.length > 1 && (
             <label>
               <span className="sr">Recorded day</span>
-              <select value={day ?? ""} onChange={(e) => setDay(Number(e.target.value))}>
-                {days.map((d) => (
-                  <option key={d.day} value={d.day}>
-                    Day {d.day}: {moveLabel(d.move)}
-                  </option>
-                ))}
-              </select>
+              <Select
+                label="Recorded day"
+                value={day ?? 0}
+                onChange={setDay}
+                options={[
+                  ...days.filter(isRange).map((d) => ({ value: d.day, label: `Day ${d.day}: ${moveLabel(d.move)}`, group: "Range days: ETH went nowhere" })),
+                  ...days.filter((d) => !isRange(d)).map((d) => ({ value: d.day, label: `Day ${d.day}: ${moveLabel(d.move)}`, group: "Trend days: ETH moved" })),
+                ]}
+              />
             </label>
           )}
           <button className="tape-play" onClick={() => setPlaying(!playing)} aria-label={playing ? "Pause" : "Play"}>
@@ -318,11 +323,11 @@ export function DayTape() {
           </span>
         </p>
         <p className="tape-note">
-          One recorded day, with a check every hour. The pool's price moves in ticks because that is how the pool
-          stores it; the feed does not. The gap between them is what a trader can take, and the fee they pay is what a
-          strategy earns. The three rows are the only thing a check changes: the share of the fund a record allows. On
-          all three days in this app, every limit fell, and every strategy ended worth less than the same money would
-          have been if it had simply been held outside the pool.
+          One real day of the Uniswap USDC/ETH 0.05% pool: every swap that happened, replayed through the real Canary
+          contracts, with a check every hour. The pool's price moves in ticks because that is how the pool stores it;
+          the feed does not. The gap between them is what a trader can take, and the fee they pay is what a strategy
+          earns. The three rows are the only thing a check changes: the share of the fund a record allows. On the trend
+          days every limit fell. On the range days they moved less, and on one of them a limit grew a little.
         </p>
       </div>
     </div>

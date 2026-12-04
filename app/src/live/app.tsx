@@ -1,6 +1,6 @@
 // what every live page shares: the deployment, who is connected, and the latest read of the chain
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { client, connect, loadDeployment, type Account, type Deployment, type Who } from "../chain/core";
+import { client, connect, inPage, loadDeployment, type Account, type Deployment, type Who } from "../chain/core";
 import { readHistory, type History } from "../chain/history";
 import { readSnapshot, type Snapshot } from "../chain/state";
 import { why } from "../chain/words";
@@ -53,9 +53,10 @@ export function Live({ children, shell }: { children: ReactNode; shell: (body: R
   );
 
   useEffect(() => {
-    loadDeployment().then(setD, (e) =>
-      setProblem(e.message === "stale" || e.message === "missing" ? "setup" : "offline"),
-    );
+    loadDeployment().then(setD, (e) => {
+      console.error("could not start:", JSON.stringify(e, Object.getOwnPropertyNames(e ?? {})).slice(0, 900));
+      setProblem(e.message === "stale" || e.message === "missing" ? "setup" : "offline");
+    });
   }, []);
   useEffect(() => {
     if (d) choose(saved());
@@ -85,7 +86,7 @@ export function Live({ children, shell }: { children: ReactNode; shell: (body: R
         if (on && last !== -1n && n !== last) await refresh();
         last = n;
       } catch {
-        if (on) setStale("The local chain stopped answering.");
+        if (on) setStale(inPage ? "The test chain in this page stopped answering. Reload to start it again." : "The local chain stopped answering.");
       }
     }, 1500);
     return () => {
@@ -97,9 +98,16 @@ export function Live({ children, shell }: { children: ReactNode; shell: (body: R
   if (problem)
     return shell(
       <div className="notice">
-        <h1>There's no local Canary to talk to yet.</h1>
+        <h1>{inPage ? "The test chain didn't start." : "There's no local Canary to talk to yet."}</h1>
         <p>
-          Start it with <code>app/local.sh</code>, then reload. The <a href="/">front page</a> works without it.
+          {inPage ? (
+            <>Reload the page to start it again. The sandbox needs a browser that can run web workers.</>
+          ) : (
+            <>
+              Start it with <code>app/local.sh</code>, then reload.
+            </>
+          )}{" "}
+          The <a href="/">front page</a> works without it.
         </p>
       </div>,
     );

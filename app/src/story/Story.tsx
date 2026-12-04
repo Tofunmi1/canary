@@ -2,12 +2,12 @@
 // the one button is always the next thing to do, worked out from the chain
 import { useEffect, useState } from "react";
 import { parseEventLogs } from "viem";
-import { adaptiveAbi, genericAbi, hookAbi, tokenAbi } from "../chain/abi";
+import { adaptiveAbi, bandAbi, genericAbi, hookAbi, tokenAbi } from "../chain/abi";
 import { client } from "../chain/core";
 import type { Check, Past } from "../chain/history";
 import { num, same } from "../chain/math";
-import { adaptiveDefaults, presetConfig, type Strategy } from "../chain/state";
-import { why } from "../chain/words";
+import { adaptiveDefaults, bandDefaults, presetConfig, type Strategy } from "../chain/state";
+import { ADAPTIVE, PRESETS, why } from "../chain/words";
 import { clock, money, score } from "../format";
 import { useApp } from "../live/app";
 import { ago, Banner, share } from "../live/bits";
@@ -15,19 +15,22 @@ import { MARKETS, playMarket, type MarketKind } from "../live/market";
 import { TxPanel, type Plan, type TxStep } from "../live/TxPanel";
 import { Chart } from "../pages/Chart";
 import { Proof } from "./Proof";
+import { Select } from "../ui/Select";
 
-const PICKS = [
-  { key: "adaptive", name: "Adaptive", does: "Five price ranges that react to the market." },
-  { key: "recentre", name: "Recentre", does: "One range that follows the price." },
-] as const;
-const RECENTRE = 1; // its place in the presets
+// every strategy the contracts can run: Adaptive, a held band, and the ten presets of the general strategy
+type Pick = { key: string; name: string; does: string; kind: "adaptive" | "band" | "general"; preset?: number };
+const PICKS: Pick[] = [
+  { key: "adaptive", name: ADAPTIVE.name, does: "Five price ranges that react to the market.", kind: "adaptive" },
+  ...PRESETS.map((p, i): Pick => ({ key: `preset-${i}`, name: p.name, does: p.does, kind: "general", preset: i })),
+  { key: "band", name: "Held band", does: "One narrow band around the price, opened once and never moved. Built for a pegged pair.", kind: "band" },
+];
 
 const flat = (c: Check, start: number) => share(c.before * start) === share(c.after * start);
 
 export function Story() {
   const { d, snap, history, account, refresh } = useApp();
   const [plan, setPlan] = useState<Plan | null>(null);
-  const [pick, setPick] = useState<(typeof PICKS)[number]["key"]>("adaptive");
+  const [pick, setPick] = useState<string>("adaptive");
   const [market, setMarket] = useState<MarketKind>("calm");
   const [chosen, setChosen] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
@@ -50,7 +53,9 @@ export function Story() {
     const minBond = BigInt(d.minBond);
     const allowed = await client.readContract({ address: d.token1, abi: tokenAbi, functionName: "allowance", args: [me, d.hook] });
     const amount = (((snap.navWei * BigInt(d.w0)) / 10n ** 18n) * 995n) / 1000n;
-    const name = PICKS.find((p) => p.key === pick)!.name;
+    const chosenPick = PICKS.find((p) => p.key === pick)!;
+    const name = chosenPick.name;
+    const code = chosenPick.kind === "adaptive" ? d.adaptive : chosenPick.kind === "band" ? d.band : d.generic;
     let id = 0;
     const steps: TxStep[] = [
       ...(allowed >= minBond
@@ -58,15 +63,17 @@ export function Story() {
         : [{ label: "Approve the safety deposit", call: () => ({ address: d.token1, abi: tokenAbi, functionName: "approve", args: [d.hook, minBond] }) }]),
       {
         label: "Open it",
-        call: () => ({ ...hook, functionName: "openSleeve", args: [0, pick === "adaptive" ? d.adaptive : d.generic, amount, minBond] }),
+        call: () => ({ ...hook, functionName: "openSleeve", args: [0, code, amount, minBond] }),
         after: (r) => (id = Number(parseEventLogs({ abi: hookAbi, logs: r.logs, eventName: "SleeveOpened" })[0].args.id)),
       },
       {
         label: "Set it up",
         call: () =>
-          pick === "adaptive"
+          chosenPick.kind === "adaptive"
             ? { address: d.adaptive, abi: adaptiveAbi, functionName: "configure", args: [id, adaptiveDefaults(d)] }
-            : { address: d.generic, abi: genericAbi, functionName: "configure", args: [id, presetConfig(d, RECENTRE)] },
+            : chosenPick.kind === "band"
+              ? { address: d.band, abi: bandAbi, functionName: "configure", args: [id, bandDefaults(d)] }
+              : { address: d.generic, abi: genericAbi, functionName: "configure", args: [id, presetConfig(d, chosenPick.preset!)] },
       },
       { label: "Place its money", call: () => ({ ...hook, functionName: "run", args: [id, "0x"] }) },
       ...(snap.pokeDue || snap.lastPoke === 0
@@ -109,7 +116,7 @@ export function Story() {
         "A strategy that is only starting gets its record started. Its first score comes next time.",
       ],
       steps: [{ label: "Run the check", call: () => ({ ...hook, functionName: "poke", args: [] }) }],
-      done: () => ["Checked. See what changed behind this panel."],
+      done: () => ["Checked. Close this and the limit behind it has updated."],
     });
 
   // ---------------------------------------------------------------- what to say, and the next thing to do
@@ -199,13 +206,12 @@ export function Story() {
             {!unfinished && (
               <label className="market-pick">
                 Test market
-                <select value={market} onChange={(e) => setMarket(e.target.value as MarketKind)} disabled={!!moving}>
-                  {Object.entries(MARKETS).map(([k, m]) => (
-                    <option key={k} value={k}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
+                <Select
+                  value={market}
+                  onChange={(k) => setMarket(k as MarketKind)}
+                  disabled={!!moving}
+                  options={Object.entries(MARKETS).map(([k, m]) => ({ value: k, label: m.name }))}
+                />
               </label>
             )}
             {!unfinished && snap.pokeDue && (
@@ -303,8 +309,7 @@ export function Story() {
         <section className="band">
           <h2>What this doesn't show</h2>
           <p>
-            A good score isn't proof of skill or profit. The market here is made up, the money is worthless, and nothing
-            has been audited. The score was tested on one pool, with made-up edges.
+            A good score isn't proof of skill or profit. The market here is made up, and the money is worthless. The score was tested on one pool, with made-up edges.
           </p>
         </section>
       </main>
@@ -317,7 +322,8 @@ export function Story() {
 function Gauge({ s, past, start }: { s: Strategy; past: Past; start: number }) {
   const trail = [1, ...past.checks.map((c) => c.after)].map((w) => w * start);
   const floor = Math.max(start * 2, ...trail.map((t) => t * 1.15));
-  const y = (x: number) => `${Math.min(100, (x / floor) * 100)}%`;
+  // the box that holds the strategy's name is about 52px tall and hangs below its line, so the scale leaves that much room at the bottom
+  const y = (x: number) => `calc((100% - 52px) * ${Math.min(1, x / floor)})`;
   return (
     <div className="gauge">
       <h2>How much it may use</h2>

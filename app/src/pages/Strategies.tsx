@@ -17,6 +17,7 @@ export function Strategies() {
   const { d, snap, history } = useApp();
   const start = num(BigInt(d.w0));
   const used = snap.live.reduce((a, s) => a + s.holds, 0) / snap.nav;
+  const allowed = snap.live.reduce((a, s) => a + s.depth, 0); // the limits added up: what they may hold, not what they hold
   const full = snap.live.length >= SLOTS;
   const closed = [...history.byId.values()].filter((p) => p.closed !== null);
   const deepest = Math.max(start, ...snap.live.map((s) => s.depth));
@@ -40,10 +41,12 @@ export function Strategies() {
         <h1>
           {snap.live.length === 0
             ? `No strategies yet. The ${money(snap.nav)} fund is all in its reserve.`
-            : `${snap.live.length === 1 ? "1 strategy is" : `${snap.live.length} strategies are`} using ${share(used)} of a ${money(snap.nav)} fund.`}
+            : `${snap.live.length === 1 ? "1 strategy holds" : `${snap.live.length} strategies hold`} ${share(used)} of a ${money(snap.nav)} fund, and may hold up to ${share(allowed)}.`}
         </h1>
         <p className="money-line">
-          In this fund a new strategy may hold {share(start)}. {checkLine} {nextLine}
+          In this fund a new strategy may hold {share(start)}, and up to five run at once. Each box below is a limit: the most that
+          strategy may hold. What it holds now is smaller, because its manager has to put the money in. Each check scores it against
+          a full range position and moves its limit, up to 50 times the start. {checkLine} {nextLine}
         </p>
         <div className="actions">
           {!full && snap.mode === 0 && (

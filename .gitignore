@@ -26,3 +26,6 @@ soljson-v0.8.38+commit.1835d247.js
 soljson-*.js
 research/**/data/
 research/peg/**/swaps_*.json
+
+# the GitHub Pages build, pushed to the gh-pages branch, not kept here
+app/dist-pages/

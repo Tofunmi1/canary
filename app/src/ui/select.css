@@ -1,0 +1,89 @@
+/* the dropdown. colours come from where it sits (currentColor) so it works on yellow and on slate */
+.sel {
+  position: relative;
+  display: inline-block;
+  font: inherit;
+}
+.sel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 150px;
+  padding: 9px 12px;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 2px solid currentColor;
+  border-radius: 0;
+  cursor: pointer;
+}
+.sel-btn::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.sel-btn[aria-expanded="true"]::after {
+  margin-top: 3px;
+  transform: rotate(-135deg);
+}
+.sel-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sel-list {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 100%;
+  max-height: 320px;
+  margin: 0;
+  padding: 4px 0;
+  overflow: auto;
+  list-style: none;
+  color: var(--chalk);
+  background: var(--ink);
+  border: 2px solid var(--canary);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+.sel-list.up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.sel-group {
+  padding: 10px 14px 4px;
+  color: var(--dust);
+  font-size: 13px;
+  font-weight: 600;
+}
+.sel-opt {
+  position: relative;
+  padding: 9px 14px 9px 30px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sel-opt[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  width: 5px;
+  height: 9px;
+  margin-top: -6px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.sel-opt[data-active="true"] {
+  color: var(--ink);
+  background: var(--canary);
+}

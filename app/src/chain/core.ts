@@ -9,6 +9,7 @@ import {
   type Address,
   type Hex,
 } from "viem";
+import { sandbox } from "../sandbox/provider";
 
 export type Deployment = {
   chainId: number;
@@ -46,17 +47,22 @@ export type Deployment = {
 
 export const RPC = "http://127.0.0.1:8545";
 
+// the chain lives in the page by default: a copy of the setup, run by an EVM in a worker. nothing to start, nothing to
+// install, and a reload puts it back to the first deposit. `?chain=anvil` points the app at a node on RPC instead (app/local.sh)
+export const inPage = typeof location === "undefined" || new URLSearchParams(location.search).get("chain") !== "anvil";
+const transport = inPage ? custom(sandbox) : http(RPC, { batch: true });
+
 export const chain = defineChain({
   id: 31337,
-  name: "Local test chain",
+  name: inPage ? "Test chain in your browser" : "Local test chain",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   rpcUrls: { default: { http: [RPC] } },
 });
 
-export const client = createPublicClient({ chain, transport: http(RPC, { batch: true }), cacheTime: 0 });
+export const client = createPublicClient({ chain, transport, cacheTime: 0 });
 
 export async function loadDeployment(): Promise<Deployment> {
-  const r = await fetch("/data/local.json", { cache: "no-store" });
+  const r = await fetch(import.meta.env.BASE_URL + "data/local.json", { cache: "no-store" });
   if (!r.ok || !r.headers.get("content-type")?.includes("json")) throw new Error("missing");
   const d: Deployment = await r.json();
   // a chain that was restarted has none of this
@@ -101,7 +107,7 @@ export async function simulate(account: Account, call: Call) {
 export async function send(account: Account, call: Call): Promise<Hex> {
   const wallet = createWalletClient({
     chain,
-    transport: account.who === "wallet" ? custom(injected()!) : http(RPC),
+    transport: account.who === "wallet" ? custom(injected()!) : transport,
   });
   return wallet.writeContract({ ...call, account: account.address!, chain });
 }

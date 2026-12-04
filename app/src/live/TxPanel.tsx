@@ -37,6 +37,8 @@ export function TxPanel({ plan, close }: { plan: Plan; close: () => void }) {
   const [i, setI] = useState(0);
   const [phase, setPhase] = useState<Phase>({ at: "checking" });
   const dialog = useRef<HTMLDialogElement>(null);
+  const primary = useRef<HTMLButtonElement>(null); // the button that does the thing: it gets the keyboard focus once it appears
+  const closer = useRef<HTMLButtonElement>(null);
   const step = plan.steps[i];
 
   useEffect(() => {
@@ -53,6 +55,11 @@ export function TxPanel({ plan, close }: { plan: Plan; close: () => void }) {
       setPhase({ at: "blocked", why: why(e) });
     }
   };
+  useEffect(() => {
+    // showModal() focuses the first button there is, and while the trial run is still going that is Cancel. so Enter would cancel
+    if (phase.at === "ready") primary.current?.focus();
+    if (phase.at === "done") closer.current?.focus();
+  }, [phase.at, i]);
   const running = useRef(false); // in the middle of a one button run: the next step is already being sent
   useEffect(() => {
     if (!running.current) check();
@@ -139,7 +146,7 @@ export function TxPanel({ plan, close }: { plan: Plan; close: () => void }) {
 
       <div className="sheet-buttons">
         {phase.at === "ready" && (
-          <button className="primary" onClick={() => sign(i)}>
+          <button ref={primary} className="primary" onClick={() => sign(i)}>
             {plan.go && i === 0 ? plan.go : step.label}
           </button>
         )}
@@ -153,7 +160,7 @@ export function TxPanel({ plan, close }: { plan: Plan; close: () => void }) {
             Try again
           </button>
         )}
-        <button onClick={finish} disabled={busy}>
+        <button ref={closer} onClick={finish} disabled={busy}>
           {phase.at === "done" ? "Close" : "Cancel"}
         </button>
       </div>

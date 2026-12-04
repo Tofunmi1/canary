@@ -4,15 +4,21 @@
   "type": "module",
   "scripts": {
     "data": "./export.sh",
+    "sandbox": "node sandbox/build.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",
+    "buffer": "^6.0.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "tevm": "1.0.0-next.148",
     "viem": "^2.58.8"
+  },
+  "overrides": {
+    "@tevm/actions": "1.0.0-rc.151"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",

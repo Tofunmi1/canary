@@ -21,7 +21,7 @@ export type Event =
 
 export type Strategy = { id: number; name: string; contract: string; color: string };
 export type Run = { day: number; start: number; every: number; strategies: Strategy[]; frames: Frame[]; events: Event[] };
-export type DayInfo = { day: number; start: number; move: number };
+export type DayInfo = { day: number; start: number; move: number; range?: number };
 
 // fixed to the strategy, never to its rank. checked with the palette validator on the slate surface
 const COLORS = ["#3d8fe0", "#d9701c", "#cf5f9e"];
@@ -29,13 +29,13 @@ const COLORS = ["#3d8fe0", "#d9701c", "#cf5f9e"];
 const usd = (n: number) => n / 1e6;
 
 export async function loadDays(): Promise<DayInfo[]> {
-  const r = await fetch("/data/days.json", { cache: "no-store" });
+  const r = await fetch(import.meta.env.BASE_URL + "data/days.json", { cache: "no-store" });
   if (!r.ok) throw new Error("no data yet");
   return r.json();
 }
 
 export async function loadRun(day: number): Promise<Run> {
-  const r = await fetch(`/data/day${day}.jsonl`);
+  const r = await fetch(`${import.meta.env.BASE_URL}data/day${day}.jsonl`);
   if (!r.ok) throw new Error(`day ${day} is missing`);
   const run: Run = { day, start: 0, every: 3600, strategies: [], frames: [], events: [] };
   for (const line of (await r.text()).split("\n")) {

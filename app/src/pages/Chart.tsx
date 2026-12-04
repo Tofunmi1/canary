@@ -19,10 +19,16 @@ const RIGHT = 62;
 export function Chart({ past, prices, now, start }: Props) {
   const [box, width] = useWidth<HTMLDivElement>();
   const [at, setAt] = useState<number | null>(null);
+  const [whole, setWhole] = useState(false);
   const plot = width - RIGHT;
   const t1 = Math.max(past.closed ?? now.time, past.opened + 600);
   // at least an hour of price, so a strategy opened a moment ago still has a line to sit on
-  const t0 = Math.min(past.opened, t1 - 3600);
+  const first = Math.min(past.opened, t1 - 3600);
+  // the clock on a local chain jumps an hour at a time, so a long history squeezes what just happened into the last few
+  // pixels. show the last 12 hours unless asked for everything
+  const WINDOW = 12 * 3600;
+  const canNarrow = t1 - first > WINDOW * 1.5;
+  const t0 = whole || !canNarrow ? first : t1 - WINDOW;
   const before = prices.filter((p) => p.time <= t0).at(-1);
   const line = [
     ...(before ? [{ time: t0, price: before.price }] : []),
@@ -56,6 +62,16 @@ export function Chart({ past, prices, now, start }: Props) {
 
   return (
     <div ref={box} className="chart">
+      {canNarrow && (
+        <div className="chart-range" role="group" aria-label="Time shown">
+          <button type="button" aria-pressed={!whole} onClick={() => setWhole(false)}>
+            Last 12 hours
+          </button>
+          <button type="button" aria-pressed={whole} onClick={() => setWhole(true)}>
+            Whole history
+          </button>
+        </div>
+      )}
       <p className="readout" aria-live="off">
         {pointed
           ? `${clock(pointed.time)}  tETH $${pointed.price.toFixed(0)}, allowed ${(held * 100).toFixed(2)}% of the fund`

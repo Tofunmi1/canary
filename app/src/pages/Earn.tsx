@@ -39,7 +39,11 @@ export function Earn({ initialMode }: { initialMode?: LiquidityMode }) {
     <>
       <header className="surface">
         <h1>Two ways to earn trading fees. Both can lose money.</h1>
-        <p>Same tETH/tUSDC pool. Choose whether to own fund shares or your own position.</p>
+        <p>
+          Same tETH/tUSDC pool. Fund shares ride on strategies that start at 1% and earn more only by beating a plain full range
+          position, and you can withdraw both tokens any time, even in price protection. Your own range earns fees only while the
+          price is inside it.
+        </p>
         <Banner />
       </header>
       <main>
@@ -158,7 +162,7 @@ export function Earn({ initialMode }: { initialMode?: LiquidityMode }) {
               through.
             </li>
             <li>
-              <b>A good record isn't proof</b> of skill or profit. Nothing here has been audited. This is a local test
+              <b>A good record isn't proof</b> of skill or profit. This is a local test
               with test money.
             </li>
           </ul>

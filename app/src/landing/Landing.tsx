@@ -3,6 +3,20 @@
 import { useState } from "react";
 import "./landing.css";
 import { DayTape } from "./DayTape";
+import { Records } from "./Records";
+
+// what the system does, one line each, in the words a depositor or a strategy author would use
+const CAN: [string, string][] = [
+  ["Starts every strategy at 1%", "A new strategy may use $10,000 of a $1,000,000 fund. Nobody has to trust it first."],
+  ["Scores it against doing nothing", "Every few hours the strategy's result is compared with a plain full-range position in the same pool, over the same time."],
+  ["Grows or shrinks the limit", "Beat the reserve and make money and the limit rises, up to 50 times the start. Fall behind and it shrinks, and money is pulled back."],
+  ["Runs up to five strategies at once", "Each in its own slot, sized by its own record. A weak one can't use another one's allowance."],
+  ["Holds real Uniswap v4 positions", "Ranges sit in the real pool, so they earn the pool's fees and take its swaps. Nothing is a copy or a paper trade."],
+  ["Keeps strategies honest", "While one acts, the pool must stay within 1% of an outside price feed. It can lose at most 2% of its money a period."],
+  ["Lets you leave any time", "Exit pays you back in the same tokens, never needs the price feed, and works even when protection is on."],
+  ["Protects itself when the feed fails", "A stale price puts the fund in price protection: strategies pause, withdrawals still work."],
+  ["Takes a fee only for management", "A share of fees goes to the strategy's author and vests over 21 days, and unvested fees are burned if its record drops."],
+];
 
 // [what goes wrong, what stops it, what it doesn't stop]
 const GUARDS: [string, string, string][] = [
@@ -71,31 +85,63 @@ export function Landing() {
           <a className="l-mark" href="/">
             CANARY
           </a>
-          <a href="#pool">A day</a>
+          <a href="#pool">Backtest</a>
+          <a href="#records">Records</a>
+          <a href="#can">What it does</a>
+          <a href="/evidence">Evidence</a>
+          <a href="/replay">Replay</a>
           <a href="#safety">Safety</a>
           <a className="l-button" href="/try">
             Try it
           </a>
         </nav>
-        <h1>A new strategy may use $10,000 of a $1,000,000 fund. Making money is how it gets more.</h1>
+        <h1>Backtest your Uniswap v4 liquidity strategy.</h1>
         <p>
-          People put money into one shared pool on Uniswap. Anyone can plug in a strategy that decides where that money
-          sits and when it trades. A new one starts at 1% of the fund. Every few hours Canary checks it against the
-          dull alternative, leaving the money spread across all prices. If the strategy made money and beat that, it may
-          use more. If not, less, down to nothing.
+          Run it on past market data through the same contracts that manage the fund, see the record it would have earned, then give it
+          1% of the fund to prove it. Beat a plain position and its limit grows. Fall behind and it shrinks.
+        </p>
+        <p className="l-cta">
+          <a className="l-button" href="#pool">
+            Replay a day
+          </a>{" "}
+          <a className="l-button" href="/replay">
+            Backtest a band
+          </a>
         </p>
       </header>
 
       <main>
         <section id="pool" className="l-band l-tape">
-          <h2>A day in the pool</h2>
+          <h2>Backtest a real day</h2>
           <p className="l-lead">
-            A recorded run from our test chain. The white line is the pool's price. The shaded bands are where three
-            strategies put the fund's money. Each hour a check runs, and the three rows at the bottom show how much of
-            the fund each strategy was then allowed. On all three recorded days every strategy ended behind simply
-            holding, so every allowance shrank.
+            Real recorded days of the Uniswap USDC/ETH 0.05% pool: every swap that happened, replayed through the real Canary
+            contracts on a local chain. Choose a range day, where ETH went nowhere, or a trend day, where it moved. The white line is the
+            pool's price. The shaded bands are where three strategies put the fund's money. Each hour a check runs, and the three rows
+            at the bottom show how much of the fund each strategy was then allowed.
           </p>
           <DayTape />
+        </section>
+
+        <section id="records" className="l-band">
+          <h2>Two real records</h2>
+          <p className="l-lead">
+            The same rule, on two kinds of pool. On a volatile ETH day, nothing beat the reserve and every limit fell. On a pegged
+            pair, a band that never moves earned its limit.
+          </p>
+          <Records />
+        </section>
+
+        <section id="can" className="l-band">
+          <h2>What Canary does</h2>
+          <p className="l-lead">One shared fund, a rule for who gets to use it, and ways out that don't depend on anyone.</p>
+          <ul className="can">
+            {CAN.map(([t, b]) => (
+              <li key={t}>
+                <h3>{t}</h3>
+                <p>{b}</p>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section id="safety" className="l-band">
@@ -111,8 +157,8 @@ export function Landing() {
           Try it
         </a>
         <p>
-          This site uses a local test chain, made-up trading and test money. Settings quoted here are this setup's. The
-          score has been tested on one pool with made-up edges, and nothing here has been audited.
+          This site runs a test chain inside your browser, with test money. Settings quoted here are this setup's. The
+          score has been tested on one pool with made-up edges.
         </p>
       </footer>
     </div>

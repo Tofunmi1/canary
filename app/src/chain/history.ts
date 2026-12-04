@@ -101,11 +101,19 @@ async function fetchNew(d: Deployment) {
     stamps.clear();
   }
   if (head > upTo) {
-    const logs = (await client.getLogs({
-      address: [d.hook, d.generic, d.adaptive, d.manager, d.router, d.positions],
-      fromBlock: upTo + 1n,
-      toBlock: head,
-    })) as Raw[];
+    // in slices: a long chain's whole history is tens of megabytes, and one request that big fails in some browsers
+    const STEP = 150n;
+    const logs: Raw[] = [];
+    for (let from = upTo + 1n; from <= head; from += STEP) {
+      const to = from + STEP - 1n > head ? head : from + STEP - 1n;
+      logs.push(
+        ...((await client.getLogs({
+          address: [d.hook, d.generic, d.adaptive, d.manager, d.router, d.positions],
+          fromBlock: from,
+          toBlock: to,
+        })) as Raw[]),
+      );
+    }
     seen.push(...logs);
     upTo = head;
   }
