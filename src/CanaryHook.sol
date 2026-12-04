@@ -27,8 +27,17 @@ import {TransientSwapFrame} from "./lib/TransientSwapFrame.sol";
 import "./lib/Types.sol";
 
 // canary: a v4 hook where strategies earn capital by beating the reserve, which is where their money would otherwise be.
-// this contract is only the front: hook callbacks (dynamic fee), the router and the views. books, sleeves and
-// scoring live in three modules reached by delegatecall. see ICanary for the whole surface
+// this contract is only the front: hook callbacks (dynamic fee), the router and the views. books, sleeves,
+// scoring and outside money live in four modules reached by delegatecall. see ICanary for the whole surface
+//
+//   anyone ──> CanaryHook ──delegatecall──> LogicBooks     deposit, exit, refill
+//              (this file)   same storage   LogicSleeves   open, fund, run (the session), lp, swap
+//                  │                        LogicScore     poke, stop, close
+//                  │                        LogicOutside   lend idle money to vaults
+//                  │
+//   a swap ──> PoolManager ──> beforeSwap: pick the fee, open a frame (price, fee growth)
+//                          ──> the pool prices the trade
+//                          ──> afterSwap:  emit SwapMeasured, maybe ONE automatic run, maybe a margin sample
 contract CanaryHook is CanaryBase, IUnlockCallback {
     using StateLibrary for IPoolManager;
     using TransientStateLibrary for IPoolManager;
@@ -129,6 +138,14 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
         }
     }
 
+    // every action that moves money goes through the manager's unlock, and comes back here:
+    //
+    //   module.fn() ──> manager.unlock(act, payload) ──> unlockCallback ──delegatecall──> the module that owns `act`
+    //                                                         books: bootstrap, deposit, exit, refill
+    //                                                         sleeves: session, fund, deleverage
+    //                                                         score: poke, stop, close
+    //
+    // then _flush squares up with the manager before it returns, so every action ends owing nothing
     function unlockCallback(bytes calldata data) external returns (bytes memory) {
         if (msg.sender != address(manager)) revert NotManager();
         (uint8 act, bytes memory p) = abi.decode(data, (uint8, bytes));
@@ -151,6 +168,11 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
         p.beforeDonate = true; // a donation bumps fee growth for whoever is in range
     }
 
+    // a swap comes in here first. our own swaps (a sleeve moving) pass straight through. everyone else's:
+    //
+    //   read spot + tick ──> work out the fee ──> open a frame (spot, tick, fee growth, liquidity)
+    //
+    // the frame is closed in afterSwap, so SwapMeasured describes this swap and nothing around it
     function beforeSwap(address sender, PoolKey calldata poolKey, IPoolManager.SwapParams calldata params, bytes calldata)
         external
         returns (bytes4, BeforeSwapDelta, uint24)
@@ -174,6 +196,10 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
     }
 
     // the trade is already priced by now, nothing here can change what this swapper gets for it
+    //
+    //   afterSwap ──> close the frame, emit SwapMeasured
+    //             ──> at most ONE automatic run (not mid payment, gas to spare, cooldown over, a big enough move)
+    //             ──> try a margin sample                      neither of the last two can ever fail the swap
     function afterSwap(address sender, PoolKey calldata poolKey, IPoolManager.SwapParams calldata, BalanceDelta, bytes calldata)
         external
         returns (bytes4, int128)
@@ -215,6 +241,11 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
     }
 
     // at most ONE run per swap. it can fail, it cant fail the swap
+    //
+    //   not mid payment? ─> gas to spare? ─> whose turn (block.number % n)? ─> cooldown over? ─> moved enough, and allowed?
+    //          │ no            │ no                                                │ no                  │ no
+    //          └───────────────┴───────────── skip, the swap goes on ──────────────┴─────────────────────┘
+    //   all yes ──> start the cooldown ──> delegatecall autoRun with a gas cap ──> a run that WORKED moves the start tick
     function _maybeAuto(address swapper) private {
         // a router that has sync()ed and not settled yet is in the middle of paying. our own settling would break it
         if (!manager.getSyncedCurrency().isAddressZero()) return;
@@ -266,6 +297,12 @@ contract CanaryHook is CanaryBase, IUnlockCallback {
 
     // a swap that corrects the pool toward the feed pays clamp(alpha * gap, base, cap). everyone else, and everyone
     // when the feed is stale or broken, pays base
+    //
+    //   fee
+    //   cap  ┤                    ╭─────────
+    //        │                 ╱
+    //   base ┼───────────────╱                 the gap between pool and feed, for a swap that CLOSES it.
+    //        └───────────────┴──────────────   a swap that widens it pays base
     function _dynFee(bool zeroForOne, uint160 spot) internal view returns (uint24) {
         (uint160 feed,, uint256 age, bool bad) = _read();
         if (bad || age > MAX_AGE) return BASE_FEE;

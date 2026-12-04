@@ -6,6 +6,15 @@ import {ICanaryTypes} from "../interfaces/ICanaryHook.sol";
 //@audit
 // Normal / Degraded / Frozen as a plain function of what we can see right now.
 // no keeper needed, whoever calls poke or an action just evaluates it and stores the result
+//
+//                  feed fresh and gap <= tau
+//        ┌─────────────────────────────────────────────┐
+//        v                                             │
+//     Normal ──feed old, or gap > tau──> Degraded ──still bad after freezeAfter──> Frozen
+//        ^                                  │                                        │
+//        └─── back below 3/4 of tau ────────┘<──────────── ok again ────────────────┘
+//
+//   a feed that reverted, said 0 or is from the future goes straight to Frozen
 library Modes {
     struct Params {
         uint256 maxAge; // feed older than this = degraded
@@ -19,6 +28,10 @@ library Modes {
 
     // feedBad = oracle reverted, answered 0 or gave a time in the future
     // degradedSince is 0 when we think we are fine
+    // looked at in this order:
+    //   feed bad                  ──> Frozen
+    //   feed fresh and gap <= tau ──> Normal     (tau is 3/4 of itself once we are not Normal, so it can't flap)
+    //   otherwise start the clock ──> Degraded, until freezeAfter has passed, then Frozen
     function evaluate(
         ICanaryTypes.Mode prev,
         uint256 feedAge,

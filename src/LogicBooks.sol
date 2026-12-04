@@ -37,6 +37,8 @@ contract LogicBooks is CanaryBase {
         bookCount = book + 1;
     }
 
+    // the first deposit into a book. nothing exists to take a share of yet, so everything goes into the full range
+    // reserve and the units minted are the liquidity added. from then on units are shares of the whole book
     function bootstrap(uint8 book, uint256 max0, uint256 max1, address to) external lock returns (uint256 units) {
         if (book >= bookCount) revert BadRange();
         if (books[book].units != 0) revert AlreadyBootstrapped();
@@ -45,6 +47,11 @@ contract LogicBooks is CanaryBase {
         books[book].units = units;
     }
 
+    // deposit pays for `units` with a share of EVERYTHING the book holds, in both tokens:
+    //
+    //   units / total  of  loose cash + each sleeve's holdings + the reserve position
+    //
+    // fees become cash first (_collectBook), so a newcomer pays for their part of them. max0 and max1 are the slippage guard
     function deposit(uint8 book, uint256 units, uint256 max0, uint256 max1, address to)
         external
         lock
@@ -59,6 +66,8 @@ contract LogicBooks is CanaryBase {
         emit Deposit(book, to, units, paid0, paid1);
     }
 
+    // exit is in kind, the mirror of deposit: units / total of the cash, a share of each sleeve's holdings and of the reserve,
+    // sent as the two tokens. no oracle anywhere in it, so it works with the feed down, in every mode
     function exit(uint8 book, uint256 units, address to) external lock {
         if (units == 0 || units > unitsOf[book][msg.sender]) revert BadShares();
         uint256 total = books[book].units;
@@ -69,6 +78,11 @@ contract LogicBooks is CanaryBase {
     }
 
     // anyone can put a book's loose tokens back to work in its reserve
+    // loose cash (fees collected, money sleeves gave back) goes into the reserve position so it earns again:
+    //
+    //   book cash ──> full range reserve
+    //
+    // anyone can call it, and it pays nothing
     function refill(uint8 book) external lock {
         _normal();
         if (books[book].units == 0) revert NotBootstrapped();

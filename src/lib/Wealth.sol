@@ -5,6 +5,15 @@ pragma solidity ^0.8.38;
 // c is fixed before the epoch opens (not at scoring time), that is the whole point of it.
 // everything rounds down so rounding can only slow a sleeve down, never speed it up.
 // checks: research/CANARY_PROOFS.md, floorcheck.py and test/Differential.t.sol
+//
+//   W' / W
+//    1+c ┤                          ·      keeps rising past x = b: only M stops it
+//        │                    ·
+//     1  ┼ - - - - - - - ·
+//        │            ·
+//    1-c ┼ ─ ─ ─ ─ ·                       below -b it is clipped: one bad epoch costs at most c of W
+//        └──────────┬────────┬──────────  x
+//                  -b        0 .. b
 library Wealth {
     uint256 internal constant WAD = 1e18;
 

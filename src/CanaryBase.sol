@@ -647,6 +647,15 @@ abstract contract CanaryBase is ICanaryTypes {
 
     // ---- stress cap, relative to the sleeve's own book
 
+    // a sleeve may hold the smaller of two things:
+    //
+    //   wealth cap   w0 * W * the book        1% to start, up to M times that as its record grows
+    //   stress cap   the size at which a price gap costs the book at most STRESS_SHARE
+    //
+    //   book  |████████████████████████████████|
+    //   wealth|█████████████                    |   set by the record
+    //   stress|██████                           |   set by the shape of its ranges (a narrow one is smaller)
+    //
     // what wealth alone allows it to hold: w0 * W of the book
     function _wealthCap(uint256 w, uint256 nav) internal view returns (uint256) {
         return FullMath.mulDiv(FullMath.mulDiv(W0, w, WAD), nav, WAD);
@@ -697,7 +706,14 @@ abstract contract CanaryBase is ICanaryTypes {
         }
     }
 
-    // worst hedged shortfall of the positions against full range if the price gaps either way, as a WAD fraction
+    // worst hedged shortfall of the positions against full range if the price gaps either way, as a WAD fraction.
+    // this is the stress test behind the stress cap:
+    //
+    //   price now ──gap up (SQ_UP, about +20%)──> how much worse than full range is this sleeve?   a
+    //             └─gap down (SQ_DN, about -20%)─> the same                                          c
+    //
+    // the worse of the two is the loss. _positionCap then shrinks the cap until that loss is at most STRESS_SHARE
+    // of the book
     function _gapLoss(Sleeve storage s, uint160 p, uint256 v, uint256 t0) internal view returns (uint256) {
         if (v == 0) return 0;
         Shock memory b;
@@ -739,6 +755,14 @@ abstract contract CanaryBase is ICanaryTypes {
 
     // yard = with price moves taken out, what the score compares with. full = what it really made, price moves left in,
     // for the longer limit
+    //
+    // the yardstick is a twin of the reserve: one unit of full range liquidity opened when the epoch opened
+    //
+    //   open (bench.sqrtR, fee growth g)  ──────────────  now (p, fee growth g')
+    //   v0 = what the twin was worth                      v1 = what it is worth + the fees it earned since
+    //                                                          (growth g' - g, times UNIT_L)
+    //
+    //   yard = v1 against v0 with the price move taken out        full = v1 / v0 - 1
     function _benchReturn(uint160 p) internal view returns (int256 yard, int256 full) {
         uint160 open_ = bench.sqrtR;
         uint256 ratio = Score.priceRatio(p, open_);
@@ -794,6 +818,8 @@ abstract contract CanaryBase is ICanaryTypes {
         round = t;
     }
 
+    // no keeper sets the mode. whoever acts works it out from what is visible right now (Modes.evaluate: feed age,
+    // pool against feed, how long it has been bad) and stores it if it changed
     function _syncMode() internal returns (uint160 p, uint256 round, Mode m) {
         uint256 since;
         (p, round, m, since) = _evaluate();

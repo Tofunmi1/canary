@@ -26,6 +26,14 @@ library Score {
 
     // h = (V1/V0 - 1) - delta0 * (R1/R0 - 1), delta fixed at the start of the segment.
     // an empty sleeve (navS == 0) scores 0
+    //
+    // "price move taken out". a sleeve that holds some ETH gains when ETH rises, and that is the market, not skill:
+    //
+    //   what it really made          V1/V0 - 1
+    //   minus what its ETH share     delta0 * (R1/R0 - 1)       holding that share through the move would have made
+    //   = h, the part that isn't just the price
+    //
+    //   ETH +10%, a sleeve that is 50% ETH and ends +5%  ->  h = 5% - 0.5 * 10% = 0
     function hedged(uint256 navS, uint256 deltaS, uint256 navE, uint256 ratio) internal pure returns (int256) {
         if (navS == 0) return 0;
         if (deltaS > WAD) revert BadDelta();

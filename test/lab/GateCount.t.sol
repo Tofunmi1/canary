@@ -10,6 +10,11 @@ import {FeeGated, FeeGatedWide} from "./strategies/FeeGated.sol";
 // how much of a day the fee gate actually spends in the pool. not a verdict, just the count the report needs
 contract GateCount is LabWorld {
     function test_count() public {
+        // the raw days are big and fetched with test/lab/data/fetch.py, they are not in the repo
+        if (!vm.exists(string.concat(vm.projectRoot(), "/test/lab/data/raw/day19.lab.json"))) {
+            console2.log("raw days not fetched, skipping");
+            return;
+        }
         _count("raw/day19", address(new FeeGated()));
         _count("raw/day7", address(new FeeGated()));
         _count("raw/day19", address(new FeeGatedWide()));

@@ -73,4 +73,35 @@ contract GasTest is Fixture {
         c.close(5);
         _g("close                       :", g);
     }
+
+    // how the hourly poke grows with the number of live sleeves, with one range each and then six each (the most one may hold).
+    // this is why the slot count is capped
+    function _scale(uint256 ranges) internal {
+        _boot();
+        uint256[5] memory cost;
+        for (uint256 n = 1; n <= 5; ++n) {
+            uint32 id = c.openSleeve(0, address(batch), 3e18, MIN_BOND);
+            for (uint256 r = 1; r <= ranges; ++r) _deploy(id, -int24(int256(120 * (n + r))), int24(int256(120 * (n + r))));
+            for (uint256 k; k < 2; ++k) {
+                _volume(2, 2e19);
+                vm.warp(vm.getBlockTimestamp() + 10 minutes);
+                _syncOracle();
+                uint256 g = gasleft();
+                c.poke();
+                cost[n - 1] = g - gasleft();
+            }
+            console2.log(ranges == 1 ? "1 range each, sleeves:" : "6 ranges each, sleeves:", n);
+            console2.log("   poke gas (steady)   :", cost[n - 1]);
+        }
+    }
+
+    /// forge-config: default.isolate = true
+    function test_pokeScalesWithSleevesOneRangeEach() public {
+        _scale(1);
+    }
+
+    /// forge-config: default.isolate = true
+    function test_pokeScalesWithSleevesSixRangesEach() public {
+        _scale(6);
+    }
 }

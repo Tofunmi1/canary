@@ -26,6 +26,16 @@ import "./lib/Types.sol";
 //   every call: the pool is within SESSION_DEV of the reference
 //   at the end: the manager owes us exactly what OUR calls produced, the sleeve spent only what it owns, what it
 //   gave away this epoch is under the leak limit, and its positions fit the stress cap
+//
+//   anyone ──run(id)──> hook ──unlock──> manager
+//                                           │
+//     start: pool within SESSION_DEV of the feed? take a margin sample, mark the sleeve
+//        │
+//        ├── strategy.onSession()      free to call lp() and swap(), reading inventory() in between.
+//        │                             nothing else can touch the pool for this sleeve
+//        │
+//     end:  our books match our own calls? spent only its idle money? leak under the limit? positions under the stress cap?
+//           any "no" reverts the whole session, as if it never ran
 contract LogicSleeves is CanaryBase {
     using StateLibrary for IPoolManager;
     using TransientStateLibrary for IPoolManager;
@@ -99,6 +109,11 @@ contract LogicSleeves is CanaryBase {
 
     // the admission rule. no reading is not permission: a pool the hook has never watched is a pool it does not
     // know can pay, so it waits for MIN_BARS rather than guessing
+    //
+    //   swaps, runs and observe() ──> one sample per bar ──> the ring ──> marginS2() ──> checked when a sleeve opens
+    //
+    //   fewer than MIN_BARS bars   ──> NoMargin       (not enough history to say)
+    //   s^2 above GATE_S2          ──> TooVolatile    (the pool's fees can't pay for the risk)
     function _requireMargin() internal view {
         if (GATE_S2 == 0) return;
         (uint256 s2, uint256 bars) = marginS2();
@@ -110,6 +125,12 @@ contract LogicSleeves is CanaryBase {
 
     // a new sleeve with `value1` of token1 value, taken from the book's reserve into its idle. it has no positions
     // yet, its strategy puts them on in a session. it is scored from the next poke on
+    // opening a slot:
+    //
+    //   curator ──── bond ────────────────> the hook, held apart (it covers what the strategy loses)
+    //   the book's reserve ── value1 ─────> the new sleeve's idle money
+    //
+    // W starts at 1, so what it may hold is w0 * 1 = 1% of the book. fresh = true: it sits out until the next poke
     function openSleeve(uint8 book, address strategy, uint256 value1, uint256 bond) external lock returns (uint32 id) {
         uint160 p = _normal();
         if (book >= bookCount || books[book].units == 0) revert NotBootstrapped();
@@ -144,6 +165,10 @@ contract LogicSleeves is CanaryBase {
 
     // give idle capital back to the book. cannot take (almost) everything, that would wipe the epoch's result: close does that
     // and scores first
+    //
+    //   sleeve idle ──bps / 10_000──> the book's cash       only idle money, its positions stay where they are
+    //
+    // then _rebase, so money leaving is never a gain or a loss. it can't leave the sleeve under 1% of what it was
     function release(uint32 id, uint16 bps) external lock {
         Sleeve storage s = _mine(id);
         if (bps == 0 || bps > 10_000) revert BadRange();
@@ -237,6 +262,7 @@ contract LogicSleeves is CanaryBase {
     // ================================================================ the session
 
     // anyone can start one. the strategy gets the caller and decides whether to do anything for them
+    //   run(id) ──> the fund must be in Normal mode (_normal, else NotNormal) ──> unlock the manager ──> _session
     function run(uint32 id, bytes calldata data) external lock {
         if (_liveSleeve(id).strategy == address(0)) revert BadRange();
         uint160 p = _normal();
@@ -262,6 +288,9 @@ contract LogicSleeves is CanaryBase {
         ) revert Untidy();
     }
 
+    // lp() and swap() are the only two doors into the pool, and both come through here. the caller must be the strategy
+    // the hook is running right now, and the pool must still be near the feed. every call adds to sNet (principal that
+    // moved) and sFee (fees collected), and _endSession checks those totals against what the manager says we owe
     function _gate() internal view returns (Sleeve storage s) {
         if (operator == address(0) || msg.sender != operator) revert NoSession();
         if (_poolDev(sRef) > SESSION_DEV) revert Deviation();
@@ -308,6 +337,12 @@ contract LogicSleeves is CanaryBase {
         return "";
     }
 
+    // funding a sleeve: cut a slice off the book's reserve and make it the sleeve's idle money
+    //
+    //   reserve position (full range) ──cut──> sleeve idle      cut = reserveL * value1 / what the reserve is worth
+    //
+    // then the cap: what it holds (positions + idle + money out in vaults) must fit w0 * W of the book.
+    // a first funding sets the baseline it is scored against. a top-up rebases it, so new money is never a gain
     function _doFund(bytes calldata pl) internal {
         (uint32 id, uint256 value1, uint160 p) = abi.decode(pl, (uint32, uint256, uint160));
         Sleeve storage s = sleeves[id];
@@ -343,6 +378,8 @@ contract LogicSleeves is CanaryBase {
         _flush();
     }
 
+    // the order matters: look at the sleeve BEFORE, let the strategy act, then check what changed (_endSession).
+    // operator is set only while the strategy runs, and that is the only time lp() and swap() answer to anyone
     function _session(uint32 id, address caller, bytes memory data, uint160 p) internal {
         if (_poolDev(p) > SESSION_DEV) revert Deviation();
         _sample();
@@ -366,6 +403,13 @@ contract LogicSleeves is CanaryBase {
         emit Session(id, caller, before, after_);
     }
 
+    // the end of a session. five gates, in this order, and any one reverts the whole session:
+    //
+    //   ForeignDelta  what the manager owes us must be what OUR calls moved, to the wei
+    //   Overspent     idle money plus this session's net can't go below zero
+    //   Deviation     the pool is still near the feed
+    //   Leaked        what it has given away this epoch stays under LEAK of its baseline v0
+    //   OverCap       its positions fit the stress cap
     function _endSession(Sleeve storage s, uint160 p, uint256 before) internal returns (uint256 after_) {
         // anyone can pay INTO our account with the manager (settleFor). money like that is not the sleeve's doing,
         // so the books must match what our own calls moved, to the wei
@@ -402,7 +446,11 @@ contract LogicSleeves is CanaryBase {
         _setExposure(s, p, t0);
     }
 
-    // remember what a bad score will need, and hold the book to what it may lose to runs in a day
+    // remember what a bad score will need, and hold the book to what it may lose to runs in a day.
+    // the daily budget is a bucket that refills with time:
+    //
+    //   used = (used - RUN_LOSS_PER_DAY * time since the last run / 1 day) + this run's loss, as a share of the book
+    //   used > RUN_LOSS_PER_DAY  ──> RunLossLimit
     function _tallyRun(Sleeve storage s, uint256 nav, uint256 pv, uint256 lost) private {
         uint256 allowed = _wealthCap(s.W, nav);
         if (allowed != 0) {

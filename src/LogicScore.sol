@@ -42,6 +42,8 @@ contract LogicScore is CanaryBase {
     // ================================================================ entry points
 
     // re-mark everything at the feed's price, pay the poker, score, open the next epoch
+    //   not Frozen ──> due? (cooldown, backstop, fees waiting) ──> mark everything at the feed's price
+    //              ──> unlock ──> _doPoke: collect, score, reopen
     function poke() external lock {
         (uint160 p, uint256 round, Mode m) = _syncMode();
         if (m == Mode.Frozen) return; // nothing safe to mark against
@@ -67,6 +69,7 @@ contract LogicScore is CanaryBase {
 
     // the curator leaves. works with no oracle, but whenever there IS a usable price the unfinished epoch is scored
     // first, so closing is not a way around a bad epoch or its clawback
+    // only the manager. frozen means no price to mark against, so then it comes out without a score
     function close(uint32 id) external lock {
         if (_liveSleeve(id).curator != msg.sender) revert NotCurator();
         (uint160 p,, Mode m) = _syncMode();
@@ -123,6 +126,12 @@ contract LogicScore is CanaryBase {
 
     // ================================================================ poke
 
+    // the hourly check, in order:
+    //
+    //   collect fees ──> pay the poker its cut ──> epoch++ ──> one yardstick (the reserve's return)
+    //        ──> score EVERY sleeve ──> then reopen EVERY sleeve ──> open the next bench
+    //
+    // everybody is scored before anybody is reopened, so one sleeve's reopen cant change another's score
     function _doPoke(bytes calldata pl) internal {
         (address poker, uint160 p, bool noCredit) = abi.decode(pl, (address, uint160, bool));
         uint256 nb = bookCount;
@@ -189,6 +198,15 @@ contract LogicScore is CanaryBase {
         emit Stopped(id);
     }
 
+    // a sleeve leaves:
+    //
+    //   score it once more (if it can be) ──> take every position out ──> idle money goes back to the book's cash
+    //
+    // then what it still owes comes out of its bond, in this order:
+    //   1  debt left by a drawdown (the last rung of the fee clawback)
+    //   2  a negative lifetime gap to the passive benchmark (cumG): the lease
+    // what the bond can't cover is forgiven, but emitted, never hidden. money out in a vault stays with the book as
+    // parked shares. whatever is left of the bond unlocks BOND_NOTICE later
     function _doClose(bytes calldata pl) internal {
         (uint32 id, uint160 p, bool noCredit) = abi.decode(pl, (uint32, uint160, bool));
         Sleeve storage s = sleeves[id];
@@ -261,6 +279,12 @@ contract LogicScore is CanaryBase {
     //   h - yard   it beat the typical pool ranges
     //   h          and still made money. losing less than the pool earns nothing
     // v is the sleeves value now, handed back so the longer limit doesnt value it twice
+    // what did it make ABOVE doing nothing?
+    //
+    //   h = its return, price move taken out        x = h - the reserve's return        x is never more than h
+    //
+    //   h = +3%, reserve +1%  ->  x = +2%
+    //   h = -1%, reserve -4%  ->  x = 0     (beating a losing reserve while losing money earns nothing)
     function _excess(Sleeve storage s, uint160 p, int256 yard) internal view returns (int256 x, uint256 v) {
         (v,) = _sleeveValue(s, p);
         int256 h = Score.hedgedSegmentsSigned(s.v0, v, s.carry, s.token0Value, Score.priceRatio(p, s.mark));
@@ -294,6 +318,10 @@ contract LogicScore is CanaryBase {
         return away == 0 ? yard : (yard * int256(WAD - away)) / int256(WAD);
     }
 
+    //   x > 0  ──> Wealth.step grows W (once it has kept up with the reserve over the longer window, _keepsUp)
+    //   x <= 0 ──> _bad shrinks W, by the most that was in the pool, and by whatever runs gave away
+    //   degraded, or money out that was not marked just now: gains don't count, losses do
+    //   then the fee is worked out on what it earned (_accrueFee)
     function _score(Sleeve storage s, uint160 p, int256 yard, int256 full, bool noCredit) internal {
         int256 x;
         if (s.v0 != 0) {
@@ -321,7 +349,13 @@ contract LogicScore is CanaryBase {
         if (runs < w) w = runs;
     }
 
-    // start the sleeve's next epoch: shrink it to what it may hold now, then take the baseline
+    // start the sleeve's next epoch: shrink it to what it may hold now, then take the baseline. in this order:
+    //
+    //   1  positions over the stress cap   ──> back to idle
+    //   2  holdings over the wealth cap    ──> back to the book (idle first, then positions)
+    //   3  take the baseline               ──> v0, mark, carry = 0, the run counters reset
+    //   4  fix c: how much of what wealth allows is really AT WORK. fixed now, before the epoch, so it can't be gamed
+    //      at scoring time
     function _reopen(Sleeve storage s, uint160 p, uint256 nav) internal {
         s.credit0 = 0; // it was in last epoch's score, the tokens are the book's now
         s.credit1 = 0;
@@ -379,6 +413,12 @@ contract LogicScore is CanaryBase {
 
     // ================================================================ fees
 
+    //   cumG ┤            ╭──╮     ╭──        a fee only when cumG makes a NEW high (peakG):
+    //        │         ╭──╯  ╰─╮ ╭─╯          (cumG - peakG) * FEE_PHI, minted as units into an escrow that vests
+    //        │     ╭───╯       ╰─╯            a fall from the high claws back the same share of what was paid:
+    //        │  ╭──╯                          1 burn what has not vested   2 seize what was released
+    //        └──────────────────────  time    3 whatever is left becomes debt, and is paid off first next time
+    //
     // management fee on a high water mark of dollar excess, minted as units into a vesting escrow.
     // cumG is also the lease record: the dollars a sleeve is ahead of (or behind) the passive benchmark over its whole
     // life. it is kept even when fees are switched off, because close settles a negative cumG against the bond.

@@ -87,6 +87,17 @@ library Margin {
         return word & ((1 << 232) - 1);
     }
 
+    // the ring: one sample per bar, each one word, [ tick | fee earned since the sample before ]
+    //
+    //     oldest                                                          newest (head)
+    //   ┌─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┬─────────┐
+    //   │ t0      │ t1  f1  │ t2  f2  │ t3  f3  │ t4  f4  │ t5  f5  │ t6  f6  │ t7  f7  │
+    //   └─────────┴─────────┴─────────┴─────────┴─────────┴─────────┴─────────┴─────────┘
+    //     the ticks give the steps (t1-t0), (t2-t1) ... and the fees pair with them: f1 .. f7 (t0's fee is outside)
+    //     a new bar overwrites the oldest, so nothing shifts
+    //
+    //   s^2 = sum(step^2) * ln(1.0001)^2 / (4 * sum(f))      s^2 <= 1: fees can pay for the risk    > 1: no width can
+    //
     // sum of squared tick changes across the ring, in tick^2. `head` is the index of the newest sample and `count`
     // how many are live, so the newest bar can be written without moving the seven behind it (a shift would be eight
     // sstores on the one call that has to stay cheap).
