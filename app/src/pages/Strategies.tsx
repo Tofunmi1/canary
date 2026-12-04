@@ -4,7 +4,7 @@ import type { Strategy } from "../chain/state";
 import { money } from "../format";
 import { Upkeep } from "../trade/Upkeep";
 import { useApp } from "../live/app";
-import { ago, Banner, share } from "../live/bits";
+import { ago, Banner, SandboxNote, share } from "../live/bits";
 
 const SLOTS = 5;
 const WAITING: Partial<Record<Strategy["step"], string>> = {
@@ -49,6 +49,11 @@ export function Strategies() {
           a full range position and moves its limit, up to 50 times the start. {checkLine} {nextLine}
         </p>
         <div className="actions">
+          {snap.live.length > 0 && (
+            <a className="button primary" href="/try">
+              Test them against a market
+            </a>
+          )}
           {!full && snap.mode === 0 && (
             <a className="button" href="/manage/new">
               Send a strategy in
@@ -56,6 +61,7 @@ export function Strategies() {
           )}
           {full && <span>All five slots are full.</span>}
         </div>
+        <SandboxNote />
         <Banner />
       </header>
 

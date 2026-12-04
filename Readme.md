@@ -247,7 +247,7 @@ forge build
 cd app && npm install
 npm run dev                  # the website, with the in-browser chain
 node sandbox/test.mjs        # checks the in-browser chain (add `empty` for the empty start)
-npm run sandbox              # rebuild its saved starting points after the contracts change
+npm run sandbox && npm run seed   # rebuild its saved starting points after the contracts change
 cd .. && app/local.sh        # optional: a real local anvil chain instead. open any page with ?chain=anvil
 ```
 
@@ -339,12 +339,13 @@ every file that matters, and what it does. the four modules share one storage an
 | [`src/main.tsx`](app/src/main.tsx) | the pages, the menu and the footer (with "Reset the chain") |
 | [`src/router.ts`](app/src/router.ts) | the router, which also works when the site lives under a folder (GitHub Pages) |
 | [`src/landing/`](app/src/landing/) | the front page ([`Landing.tsx`](app/src/landing/Landing.tsx)), the real-day backtest ([`DayTape.tsx`](app/src/landing/DayTape.tsx)), [`Evidence.tsx`](app/src/landing/Evidence.tsx), [`Replay.tsx`](app/src/landing/Replay.tsx) and the live mainnet market ([`LiveMarket.tsx`](app/src/landing/LiveMarket.tsx)) |
-| [`src/story/`](app/src/story/) | the test page: [`Story.tsx`](app/src/story/Story.tsx) (add, trade, check) and [`Proof.tsx`](app/src/story/Proof.tsx) (the bad manager) |
+| [`src/story/`](app/src/story/) | the test page: [`TestLab.tsx`](app/src/story/TestLab.tsx) (run every strategy through the same market and rank them), [`Story.tsx`](app/src/story/Story.tsx) (add one, trade, check), and [`Proof.tsx`](app/src/story/Proof.tsx) (the bad manager) |
 | [`src/pages/`](app/src/pages/) | [`Strategies`](app/src/pages/Strategies.tsx), [`Strategy`](app/src/pages/Strategy.tsx), [`Manage`](app/src/pages/Manage.tsx), [`NewStrategy`](app/src/pages/NewStrategy.tsx), [`Earn`](app/src/pages/Earn.tsx), [`Portfolio`](app/src/pages/Portfolio.tsx), [`House`](app/src/pages/House.tsx), [`Chart`](app/src/pages/Chart.tsx) |
 | [`src/chain/`](app/src/chain/) | reading and writing the chain: [`core.ts`](app/src/chain/core.ts) (the connection), [`state.ts`](app/src/chain/state.ts) (the current state), [`history.ts`](app/src/chain/history.ts) (what happened, from events), [`words.ts`](app/src/chain/words.ts) (errors in plain words) |
 | [`src/live/`](app/src/live/) | the shared live state ([`app.tsx`](app/src/live/app.tsx)), the transaction dialog ([`TxPanel.tsx`](app/src/live/TxPanel.tsx)) and the test market ([`market.ts`](app/src/live/market.ts)) |
 | [`src/sandbox/`](app/src/sandbox/) | the in-browser chain: [`engine.ts`](app/src/sandbox/engine.ts) (the EVM and its clock), [`worker.ts`](app/src/sandbox/worker.ts) (runs it off the main thread), [`provider.ts`](app/src/sandbox/provider.ts) (the page's side) |
-| [`sandbox/build.mjs`](app/sandbox/build.mjs) | replays the recorded setup once and saves the chain's starting points as files |
+| [`sandbox/build.mjs`](app/sandbox/build.mjs) | replays the recorded setup once and saves the empty starting point as files |
+| [`sandbox/seed.mjs`](app/sandbox/seed.mjs) | builds the default start from it: opens five strategies and starts their records |
 | [`sandbox/test.mjs`](app/sandbox/test.mjs) | checks the in-browser chain from Node |
 | [`public/data/`](app/public/data/) | the recorded days, the records and the saved chain states the site loads |
 | [`local.sh`](app/local.sh) | optional: a real local chain plus the website |

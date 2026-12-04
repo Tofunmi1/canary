@@ -7,10 +7,8 @@
 // same addresses and the same state as the real thing. we save the state and the event logs as files, so the page starts in about
 // a second instead of replaying every transaction (about 40 s) on each load.
 //
-// two starting points come out of it:
-//   sandbox-*.json         everything in the transcript: the setup plus the strategies run on top of it, so the page opens with
-//                          all of them live and you can trade and check them together (the default)
-//   sandbox-empty-*.json   just the setup (deployment, funding, 24 market steps): one deposit and no strategies, to show adding one
+// what comes out is sandbox-empty-*.json: just the setup (deployment, funding, 24 market steps), one deposit and no strategies,
+// to show adding one. `npm run seed` then builds the default start from it: five strategies opened and their records started
 import { createMemoryClient } from "tevm";
 import { createPublicClient, http } from "viem";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -96,6 +94,6 @@ async function build(T, prefix) {
   console.log(prefix.padEnd(16), `${T.length} blocks in ${((Date.now() - t0) / 1000).toFixed(1)} s | block ${head} | ${logs.length} logs`);
 }
 
-await build(all, "sandbox");
+// only the setup. the default start (five strategies) is made from this one by `npm run seed`
 await build(all.slice(0, cut + 1), "sandbox-empty");
 process.exit(0);

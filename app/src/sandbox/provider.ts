@@ -57,3 +57,15 @@ export function resetSandbox() {
   for (const p of waiting.values()) p.fail(new Error("the chain was reset"));
   waiting.clear();
 }
+
+// start over, on the default start (five strategies running) or on the empty one (?start=empty). a reload gives a fresh chain
+export function restartSandbox(toEmpty: boolean) {
+  resetSandbox();
+  const q = new URLSearchParams(location.search);
+  if (toEmpty) q.set("start", "empty");
+  else q.delete("start");
+  const s = q.toString();
+  location.assign(location.pathname + (s ? "?" + s : "") + location.hash);
+}
+
+export const startsEmpty = () => new URLSearchParams(location.search).get("start") === "empty";

@@ -1,7 +1,7 @@
 import { Component, StrictMode, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { inPage, injected, type Who } from "./chain/core";
-import { resetSandbox } from "./sandbox/provider";
+import { restartSandbox, startsEmpty } from "./sandbox/provider";
 import { short } from "./chain/math";
 import { Landing } from "./landing/Landing";
 import { Evidence } from "./landing/Evidence";
@@ -70,15 +70,8 @@ function Links({ path }: { path: string }) {
 }
 
 // the in-page chain starts from the strategies already running, or (?start=empty) from the setup alone. either way a fresh chain
-const empty = new URLSearchParams(location.search).get("start") === "empty";
-function restart(toEmpty: boolean) {
-  resetSandbox();
-  const q = new URLSearchParams(location.search);
-  if (toEmpty) q.set("start", "empty");
-  else q.delete("start");
-  const s = q.toString();
-  location.assign(location.pathname + (s ? "?" + s : "") + location.hash);
-}
+const empty = startsEmpty();
+const restart = restartSandbox;
 
 function Shell({ path, children }: { path: string; children: ReactNode }) {
   return (

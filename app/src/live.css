@@ -1257,6 +1257,127 @@ main .price-box input {
   font-size: 14px;
   font-weight: 600;
 }
+
+/* ---------------------------------------------------------------- the sandbox note and the test lab */
+.sandbox-note {
+  max-width: 78ch;
+  margin: 18px 0 0;
+  padding: 10px 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  background: #14242814;
+  border-left: 5px solid var(--ink);
+}
+.sandbox-note .linklike {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.lab-head h1 {
+  max-width: 24ch;
+}
+.lab-hint {
+  max-width: 70ch;
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+.lab-hours {
+  display: inline-flex;
+}
+.lab-hours button {
+  border-radius: 0;
+}
+.lab-hours button[aria-pressed="true"] {
+  color: var(--canary);
+  background: var(--ink);
+}
+.lab-closer {
+  margin: 36px 0 0;
+  font-size: 20px;
+}
+.lab-rows {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lab-rows li {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.1fr) minmax(220px, 1.3fr) minmax(150px, 0.8fr) minmax(220px, 1.4fr);
+  gap: 8px 22px;
+  align-items: center;
+  padding: 14px 16px;
+  background: var(--cage);
+  border: 1.5px solid var(--rule);
+}
+.lab-name b {
+  display: block;
+  font-size: 18px;
+}
+.lab-name small,
+.lab-limit span,
+.lab-why {
+  color: var(--dust);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.lab-limit span b {
+  color: var(--chalk);
+  font-size: 18px;
+}
+.lab-track {
+  position: relative;
+  height: 12px;
+  margin-bottom: 6px;
+  background: var(--rule);
+}
+.lab-track i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--dust);
+  transition: width 0.5s ease;
+}
+.lab-track i.up {
+  background: #6fd3a5;
+}
+.lab-track i.down {
+  background: #ff8a78;
+}
+.lab-track u {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--canary);
+}
+.lab-change {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--dust);
+}
+.lab-change.up {
+  color: #6fd3a5;
+}
+.lab-change.down {
+  color: #ff8a78;
+}
+.lab-why a {
+  color: var(--chalk);
+}
+.lab-note {
+  margin-top: 16px;
+  max-width: 78ch;
+}
+@media (max-width: 820px) {
+  .lab-rows li {
+    grid-template-columns: 1fr;
+  }
+}
 .story-tabs {
   display: flex;
   flex-wrap: wrap;

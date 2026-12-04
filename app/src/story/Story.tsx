@@ -10,11 +10,12 @@ import { adaptiveDefaults, bandDefaults, presetConfig, type Strategy } from "../
 import { ADAPTIVE, PRESETS, why } from "../chain/words";
 import { clock, money, score } from "../format";
 import { useApp } from "../live/app";
-import { ago, Banner, share } from "../live/bits";
+import { ago, Banner, SandboxNote, share } from "../live/bits";
 import { MARKETS, playMarket, type MarketKind } from "../live/market";
 import { TxPanel, type Plan, type TxStep } from "../live/TxPanel";
 import { Chart } from "../pages/Chart";
 import { Proof } from "./Proof";
+import { TestLab } from "./TestLab";
 import { Select } from "../ui/Select";
 
 // every strategy the contracts can run: Adaptive, a held band, and the ten presets of the general strategy
@@ -156,9 +157,13 @@ export function Story() {
   const room = s ? s.mayHold - s.holds : 0;
   const limit = num(BigInt(d.runLossPerDay));
 
+  // with two or more strategies running, the page is a test of all of them at once. one running (or adding one) is the guided walk
+  const multi = mine.length >= 2 && !adding;
+
   return (
     <>
-      <header className="surface story-head">
+      {multi && <TestLab mine={mine} start={start} onAdd={snap.live.length < 5 ? () => setAdding(true) : undefined} />}
+      <header className="surface story-head" hidden={multi}>
         <ol className="steps" aria-label="Where you are">
           {["Add a strategy", "It trades", "Check it", "See why"].map((name, i) => (
             <li key={name} className={i < stage ? "ok" : i === stage ? "now" : ""} aria-current={i === stage ? "step" : undefined}>
@@ -222,12 +227,14 @@ export function Story() {
           </div>
         )}
         {error && <p className="bad">{error}</p>}
+        <SandboxNote />
         <Banner />
       </header>
 
       <main>
         {s && past && (
           <>
+            {multi && <h2 className="lab-closer">Look closer at one strategy</h2>}
             {(mine.length > 1 || snap.live.length < 5) && (
               <nav className="story-tabs" aria-label="Strategies">
                 {mine.map((q) => (

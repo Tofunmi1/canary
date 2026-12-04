@@ -13,7 +13,11 @@ type Log = { address: string; blockNumber: string; topics: string[] } & Json;
 type Saved = { base: { number: number; timestamp: number }; accounts: string[]; state: Json };
 type History = { base: number; logs: Log[]; blocks: Record<string, number> };
 
-export type Engine = { request(method: string, params?: unknown[]): Promise<unknown> };
+export type Engine = {
+  request(method: string, params?: unknown[]): Promise<unknown>;
+  // the chain as it is now, in the same shape the starting-point files have (sandbox/seed.mjs saves it as the default start)
+  dump(): Promise<{ state: Json; history: Json }>;
+};
 
 const toHex = (n: number | bigint) => "0x" + n.toString(16);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -56,7 +60,22 @@ export async function createEngine(load: (file: string) => Promise<unknown>, fro
   const MINES = ["eth_sendTransaction", "eth_sendRawTransaction", "evm_mine", "anvil_mine"];
   const SETS = ["evm_increaseTime", "evm_setNextBlockTimestamp", "anvil_setNextBlockTimestamp", "anvil_increaseTime"];
 
-  return {
+  const self: Engine = {
+    async dump() {
+      const n = await head();
+      const last = (await self.request("eth_getBlockByNumber", ["latest", false])) as Json;
+      const logs = (await getLogs({ fromBlock: "0x0", toBlock: "latest" })) as Log[];
+      const blocks: Record<string, number> = {};
+      for (const l of logs) {
+        const k = parseInt(l.blockNumber, 16);
+        if (blocks[k] === undefined) blocks[k] = parseInt(((await self.request("eth_getBlockByNumber", [l.blockNumber, false])) as Json).timestamp as string, 16);
+      }
+      const dump = await c.tevmDumpState();
+      return {
+        state: { base: { number: n, timestamp: parseInt(last.timestamp as string, 16) }, accounts: saved.accounts, state: dump.state as Json },
+        history: { base: n, logs, blocks },
+      };
+    },
     async request(method, params = []) {
       if (SETS.includes(method)) asked = true;
       if (MINES.includes(method)) {
@@ -80,4 +99,5 @@ export async function createEngine(load: (file: string) => Promise<unknown>, fro
       return rpc(method, params);
     },
   };
+  return self;
 }

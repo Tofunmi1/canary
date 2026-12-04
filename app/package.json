@@ -7,7 +7,8 @@
     "sandbox": "node sandbox/build.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "seed": "node sandbox/seed.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",
