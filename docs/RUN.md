@@ -62,9 +62,10 @@ Everything is on a local chain with test tokens. Nothing is signed with a key of
 
 | address | what |
 |---|---|
-| `/` | the landing page. needs no chain: you can try the limit rule right on it |
+| `/` | the landing page. needs no chain. "A real ETH day, run through Canary" replays real days of the Uniswap USDC/ETH 0.05% pool through the real contracts: five range days (ETH ended within 1% and its high to low was 4% or less) and three trend days. Regenerate with `app/export.sh <days>` (needs the raw days in `test/lab/data/raw`, fetched by `test/lab/data/fetch.py`) |
 | `/try` | **the story**: add a strategy, let it trade, check it, see why its limit moved. Then run a bad manager and watch the record fall and the fund refuse more losses |
-| `/evidence` | test results, needs no chain (numbers from `test/evidence/run.py`) |
+| `/evidence` | the pass rules, the real ETH/USDC market live from mainnet (reads a public node, needs internet), the seven real strategies, the 20% jump, the margin gate, tests and gas. needs no chain (numbers from `test/evidence/run.py`) |
+| `/replay` | pick a band width and replay it on 179 real days of USDC/USDT. needs no chain (`app/public/data/replay.json`) |
 | `/swap` | (under More, like the rest below) swap tETH and tUSDC, with the pool cut open beside the ticket |
 | `/earn` | **Add liquidity** opens one dialog: join the shared fund or pick your own range in the same pool |
 | `/earn/range`, `/earn/deposit` | old links open the matching choice on `/earn` |
@@ -95,4 +96,3 @@ Real market days (the strategy lab) are separate: `test/lab/README.md`. A lab st
 ## What the examples dont tell you
 `_volume` is friendly trading that brings the price back to where it was, the best case for a narrow range. A positive
 score here says **nothing** about whether a strategy earns on a real market. The feed always agrees with the pool.
-Nothing here is audited.

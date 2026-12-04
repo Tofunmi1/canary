@@ -1,6 +1,6 @@
 # Architecture (session design 2026-11-29, updated 2026-12-02)
 
-Nothing here is audited. The newest work may not be committed (check `git status`). The previous design (claim kernel,
+The newest work may not be committed (check `git status`). The previous design (claim kernel,
 mandates, plan executors, strategy contracts) was dropped; see the history before the session design.
 
 ## Contracts

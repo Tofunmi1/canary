@@ -194,7 +194,7 @@ A reading page: one column, under 75 characters a line, no wallet.
 2. What a check does, as a real sequence.
 3. **Who can do what:** table of depositor, manager, runner, anyone, admin.
 4. **What can go wrong:** trading losses, deposit doesn't cover them, vault and price-feed risk, admin powers.
-5. **What isn't proven:** a good record doesn't show skill or profit. Not audited.
+5. **What isn't proven:** a good record doesn't show skill or profit.
 6. Settings of this deployment, read from the contracts where they can be.
 
 The Add money panel links to section 4 and 5.
