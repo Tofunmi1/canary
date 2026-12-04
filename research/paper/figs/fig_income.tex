@@ -1,0 +1,15 @@
+\begin{figure}[!htb]\centering
+\begin{tikzpicture}[font=\small,x=1cm,y=1.45cm]
+\draw[muted] (-0.3,0) -- (9.4,0);
+\fill[good!80] (0.6,0) rectangle (2.2,2.28); \node[anchor=south] at (1.4,2.3) {$+2.28$};
+\fill[warn!80] (3.2,2.28) rectangle (4.8,-0.27); \node[anchor=south] at (4.0,2.3) {$-2.55$};
+\fill[muted!80] (5.8,0) rectangle (7.4,-0.27); \node[anchor=north] at (6.6,-0.3) {$-0.27$};
+\draw[muted,dashed] (2.2,2.28) -- (3.2,2.28);
+\draw[muted,dashed] (4.8,-0.27) -- (5.8,-0.27);
+\node[anchor=north] at (1.4,-0.05) {fees};
+\node[anchor=north,align=center] at (4.0,-0.4) {adverse\\selection};
+\node[anchor=south,align=center] at (6.6,0.15) {net\\(hedged)};
+\node[anchor=west,align=left,text width=2.1cm] at (7.7,1.3) {ETH/USDC 0.05\%, 181 days, \% of in-range liquidity};
+\end{tikzpicture}
+\caption{A real LP income statement, measured on the 0.05\% ETH/USDC pool. The LP collected 2.28\% in fees and handed 2.55\% of it to the arbitrageurs who repriced the pool, ending $0.27\%$ \emph{down} before costs. That is why a skilled curator is a rare thing in a low-fee pool: nothing is left to win.}
+\end{figure}

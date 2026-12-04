@@ -1,0 +1,106 @@
+\chapter{Canary, defined precisely}\label{ch:canary}
+
+\section{The problem}
+Three problems with curated liquidity motivate the design:
+\begin{enumerate}\itemsep1pt
+\item \textbf{Depositors cannot tell skill from luck or from market exposure.} A curator with a tight range during a fee-rich week looks brilliant and collects a performance fee for it. Chapter~\ref{ch:econ} showed how much of any return is simply the direction of the asset held.
+\item \textbf{Upgrading is all-or-nothing.} Trusting a new strategy means trusting it with everything, or withdrawing and redepositing. New strategies cannot prove themselves without capital, and incumbents cannot be challenged.
+\item \textbf{Curator economics are bespoke} per vault, with no shared standard for what is paid for.
+\end{enumerate}
+
+\section{The mechanism, one piece at a time}
+
+\subsection{Sleeves}
+Each strategy version runs in its own \textbf{sleeve}: an isolated, hook-owned sub-account with its own accounting of net asset value per share. One incumbent holds most of the capital. A new candidate starts at a weight $w_0=1\%$ of the pool and may rise only as far as the cap allows. Because the hook owns every position, a sleeve's capital cannot be touched by another sleeve's strategy.
+
+Curators decide off-chain and submit signed instructions (target positions, a maximum leak, an expiry, a nonce). Anyone may execute them. The hook checks the signature and the bounds, then checks \emph{value} at the end of one unlock. That check is the \textbf{Leash}.
+
+\subsection{The Leash: value-bounded actions}
+Define the \textbf{leak} of an action as the drop in vault value at the reference price over the whole unlock:
+\[
+\mathrm{Leak}=\max\bigl(0,\ \mathrm{NAV}_R^{\text{before}}-\mathrm{NAV}_R^{\text{after}}\bigr),
+\]
+with NAV valued by equation~(\ref{eq:VR}) at the reference price $R$, never the pool's own price. The point is that a tick shift is not a loss bound; a \emph{value} bound is. A worked check: a vault of 10 ETH and 30{,}000 USDC at $R=3000$ re-mints a $[2700,3300]$ range with the pool spot at 3000, 3030, 3150 and 3297. The leak is $0$, $2.2$, $39.2$ and $111.6\bp$. Same range, same tick shift, very different loss. Excess leak is charged to the curator's bond; an exhausted bond freezes the curator.
+
+\subsection{Twins and the excess score}
+Chapter~\ref{ch:econ} defined the three controls and the excess $x_t$. Each sleeve carries its twin baselines per sub-epoch. The full-range twin and the frozen own-entry twin are read from the pool's fee-growth counters; neither deposits anything.
+
+\subsection{Epochs and the judge}
+An \emph{epoch} is one scoring period. Checkpoints (re-marking every sleeve at the reference price) are triggered by the reference feed itself: the first \code{poke()} after each new oracle round, within about five minutes, in practice. Between checkpoints nothing is scored. A stop closes an epoch early for that sleeve. Chapter~\ref{ch:lab} explains why this design and not a daily snapshot.
+
+
+\input{figs/fig_epoch}
+
+\subsection{Capacity as betting wealth}
+Each candidate has a wealth $W$ starting at $1$. After each epoch with excess $x_t$:
+\begin{equation}\label{eq:wealth}
+W_t=\min\Bigl(M,\;W_{t-1}\bigl(1+\kappa\,c_t\max(x_t,-b)\bigr)\Bigr),\qquad \kappa=\frac1b,
+\end{equation}
+and its weight in the pool during epoch $t$ is $w_0\,W_{t-1}\,c_t$, where $c_t\in[0,1]$ is the fraction of its allowance actually executed (set by the stress cap and fixed \emph{before} the epoch). The $\max(x_t,-b)$ is the \textbf{clip} and $c_t$ is the \textbf{capital coupling}. Chapter~\ref{ch:stats} explains why both are needed. Think of it as a gambler betting each epoch on ``this strategy has real skill''. If it has none, wealth cannot grow in expectation, so reaching the cap $M$ is rare by a provable bound. If it has skill, wealth compounds.
+
+
+\input{figs/fig_sleeves}
+
+\begin{keyidea}{In plain words}
+Each candidate plays a repeated game against ``no skill''. A good epoch multiplies its wealth, a bad one cuts it, and its share of the pool is proportional to wealth. Luck cannot compound for long, so a no-skill strategy mostly shrinks back toward its 1\% start. Only a strategy that keeps winning grows, and growth is the only way to more capital.
+\end{keyidea}
+
+\subsection{Promotion}
+A candidate that holds the cap for enough consecutive qualifying epochs, \emph{and} passes the dual gate, may be promoted to incumbent after a public notice window in which depositors may exit. Promotion re-keys signing authority over a sleeve the hook already owns. No liquidity moves and no depositor withdraws and redeposits.
+
+\subsection{The dual gate and the share classes}
+Promotion needs the hedged win \emph{and} raw excess over the full-range twin $\ge-\text{rawFloor}$ (about $-2\%$ APR). Two classes of depositor are two deployments of the same code with different cap $M$, rawFloor and stress budget: a hedged-judged skill class with a low cap, and a plain-judged class that only wide bands can win.
+
+\subsection{Fees, bond, exit}
+The curator is paid a high-water-mark fee on the \emph{relative} NAV (NAV per share divided by the twin index), so only excess over passive is ever paid for, with a streaming clawback charged to a bond. A depositor can always \textbf{exit in kind}, taking their share of each position's actual tokens, even if the curator vanished and even if the oracle is down. That exit needs no price.
+
+\section{The architecture in one picture}
+
+\begin{figure}[!htb]\centering
+\resizebox{\linewidth}{!}{\begin{tikzpicture}[font=\small,>=Stealth,
+ box/.style={draw=muted,rounded corners=2pt,fill=white,minimum height=0.8cm,align=center,inner sep=4pt},
+ sleeve/.style={box,fill=paleblue,draw=accent,minimum width=2.4cm},
+ twin/.style={box,fill=palegray,minimum width=2.4cm}]
+ \node[box,fill=palegray,minimum width=11.4cm,minimum height=6.6cm,anchor=north west,draw=muted!70] (pool) at (0,0) {};
+ \node[anchor=north west,font=\sffamily\bfseries] at (0.2,-0.1) {One Uniswap v4 pool, owned by the Canary hook};
+ \node[sleeve] (inc) at (2.0,-1.7) {Incumbent\\sleeve};
+ \node[sleeve] (c1) at (5.0,-1.7) {Candidate A\\$w=w_0W_A$};
+ \node[sleeve] (c2) at (8.0,-1.7) {Candidate B\\$w=w_0W_B$};
+ \node[twin] (tf) at (2.0,-3.6) {Full-range\\twin (read-only)};
+ \node[twin] (to) at (5.0,-3.6) {Frozen own-entry\\twin (read-only)};
+ \node[box,fill=palegreen,draw=good,minimum width=3.4cm] (judge) at (8.7,-3.6) {Judge\\$x_t,\ W_t$ by eq.\,\ref{eq:wealth}};
+ \node[box,minimum width=10.6cm] (leash) at (5.7,-5.4) {Leash: value check after every action \quad stop \quad stress cap \quad in-kind exit};
+ \draw[->,muted] (tf) -- (inc); \draw[->,muted] (tf.north east) -- (c1.south west);
+ \draw[->,muted] (to) -- (c1); \draw[->,muted] (judge) -- (c2);
+ \draw[->,accent] (judge.north west) -- (c1.south east);
+ \node[box,fill=palered,draw=warn] (oracle) at (13.4,-3.6) {Reference\\feed};
+ \draw[->,warn] (oracle) -- (judge);
+ \node[box] (curator) at (13.4,-1.0) {Curators\\(signed instructions)};
+ \draw[->] (curator) -| (c2.north);
+ \node[box] (dep) at (13.4,-5.4) {Depositors\\(always can exit in kind)};
+ \draw[->] (dep) -- (leash);
+\end{tikzpicture}}
+\caption{Canary's parts. The twins are counters the hook reads, not positions it holds. The judge consumes the reference feed's price, never the pool's own price.}
+\end{figure}
+
+\section{The numbers we settled on}
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}p{4.2cm}p{3.1cm}p{6.5cm}@{}}\toprule
+Parameter & Value & Why\\\midrule
+Starting weight $w_0$ & 1\% & a failed trial costs at most its own sleeve\\
+Wealth cap $M$ & 50 & false-promotion bound $\le 2\%$ per candidate; unclipped bound fails (Ch.~\ref{ch:repairs})\\
+Bet size $\kappa=1/b$ & 200 ($b=0.5\%$) & $b$ must be at least the stop level\\
+Stop level (Leash) & 0.5\% & the knee of the stop sweep\\
+Stress gap $G$ & 20\% & covers every 6\,h ETH and BTC move seen in three windows\\
+Candidates per pool & $\le5$ & multiplicity: false promotions scale with count\\
+Dual gate & raw $\ge-2\%$ APR & removes strategies that bleed unhedged\\
+Reference feed & 0.5\% / 1\,h & best standard mainnet feed for ETH and BTC\\
+Checkpoint gate & $\approx\$59$ of fees\,$+$ 6\,h backstop & gas about 10\% of the budget; never produced a false alarm\\
+Keeper deadline & $\approx$5\,min after a round & tested: 46 of 47 winners found\\\bottomrule
+\end{tabular}
+\caption{Defaults chosen after Rounds 2 and 3 and approved. Round 4 changed the \emph{rule} (clip and coupling) but not these values.}
+\end{table}
+
+\section{What Canary cannot do}
+A malicious candidate is indistinguishable from a good one until it rugs. Canary does not detect rugs. It bounds their \emph{size}: a candidate's weight is small, its cap $M$ limits what promotion can expose, and the stress cap limits what a price gap can cost. Whatever bound the statistics give, the real protection against a tail event is the \emph{weight} a candidate has, which is chosen by the depositor's parameters, not by a test.

@@ -1,0 +1,88 @@
+\chapter{The ledger: what stands, what fell, and what is yours to decide}\label{ch:ledger}
+
+\section{How our beliefs moved}
+\begin{longtable}{@{}p{2.3cm}p{5.4cm}p{5.8cm}@{}}\toprule
+When & We believed & What overturned it\\\midrule\endhead
+16 Nov & Capacity by AIMD (add on a win, halve on a loss); position value formula $L(2s-s_a-s^2/s_b)$ & Betting-wealth rule has guarantees; value formula was wrong below range (found by hand in Python)\\
+17 Nov & Per-bar hedged score shows active strategies beating passive & Real swaps: depositors lost 29.2 points while the score said $+50.6\%$; endpoint scoring tracks outcomes\\
+17 Nov & Swap-event liquidity is good enough for fees & Stable pools overstated 400--48{,}000$\times$; rebuilt on exact per-tick liquidity\\
+18 Nov & A clipped bet $\mathrm{clip}(x/b,-1,1)$ is a valid test & Invalid for skewed LP series (a $-94\%$ APR loser reached 20$\times$)\\
+18 Nov & A daily snapshot judge is enough & It cannot see 0.3\% winners (rank agreement 0.07 to 0.33); oracle-checkpoint judge needed\\
+18 Nov & Winners exist in specific pools & Three windows: winners are regime-dependent; ETH pools win only when ETH falls\\
+18 Nov & ``$\kappa=200$ holds $1/M$ at every $M$'' & Only for a clipped null; gap days break it unclipped\\
+18 Nov & 78\% of hedged winners persist, so it is skill & Hedged winners are raw losers (active families $-10$ to $-43$ APR raw)\\
+19 Nov & Hedged winners show curator management beating passive & Full rule: 1 of 440; management $0.00$ on H winners; the opening range was the edge\\\bottomrule
+\end{longtable}
+Every row was found by testing the previous belief against something harder. The pattern is useful: each time we made the benchmark honest, the apparent edge shrank.
+
+\section{The ledger of claims}
+\subsection*{Stands: measured or proved}
+\begin{itemize}\itemsep1pt
+\item \textbf{Fee tier effect.} No winners in any 0.01\% or 0.05\% volatile pool; perfect-timing ceiling is $\le0.5\%$ APR (2.2\% in ETH/WBTC).
+\item \textbf{Replay engine.} Exact-liquidity fee growth matches the chain to 0.1\%; 27 pool-windows reproduce exactly across rebuilds.
+\item \textbf{Judge.} An oracle-checkpoint judge on a 0.5\% / 1\,h feed finds about two thirds of configuration winners with no false alarms; it errs by omission. A keeper \code{poke()} within about 5 minutes is as accurate as inline and finds more.
+\item \textbf{Checkpoint economics.} A fee-budget gate of about \$59 never produced a false alarm and costs 2--4\% of fees.
+\item \textbf{Statistics.} $1/M$ false-promotion bound for a clipped null; capital-coupled loss floor, with 0 violations in 20{,}000 paths.
+\item \textbf{Safety knobs.} Stop 0.5\% is the knee; $G=20\%$ covers ETH and BTC moves; reference guard prevents pool-excursion losses; snapshot marks need a feed or a 30-minute TWAP.
+\item \textbf{Dynamic fee.} Sign of the gain stable across rising and falling windows; downside bounded at about 0.3 points.
+\item \textbf{Raw versus hedged.} Active families have negative raw excess; only wide static ranges are near zero.
+\end{itemize}
+\subsection*{Withdrawn}
+AIMD as the capacity rule; the per-bar score; the clipped-bet test; ``78\% persistence shows skill''; ``management beat passive''; static-range promotion; ``$\kappa=200$ holds $1/M$'' stated without the clip condition; the inline checkpoint as the design.
+
+\subsection*{Untested or unexplained}
+\begin{itemize}\itemsep1pt
+\item Why the inline checkpoint is worse than a poke (the obvious hypothesis was ruled out).
+\item Why the fee-budget gate does not hurt accuracy.
+\item Whether the oracle judge understates \emph{management} for some families (the full rule was not recomputed on the truth series).
+\item An adversary model, wash trading end to end, a fee-policy shadow specification, the 0.05\% crash window, Data Streams gas, tuning of the stress budget.
+\item The hook against fork tests and a fuzz suite beyond the maths tests.
+\item Whether a curator with a real edge exists outside these seven families.
+\end{itemize}
+
+\section{The state of the prototype}
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}p{6.6cm}p{6.9cm}@{}}\toprule
+Built (prototype, solc 0.8.26) & Not built\\\midrule
+Sleeves, signed instructions, end-of-unlock Leash check, bond, epochs, promotion by re-keying, in-kind exit, receipts; \code{CanaryMath.betStep} (unclipped, floored); stop; stress cap; dual gate; Chainlink reference adapter; meter module; 145 maths and behaviour tests passing (fork test excluded; one times out on the free RPC); the hook is 16 bytes under the size limit &
+Clip and capital coupling in \code{\_close}; \code{poke()}; fee-budget gate; $b=0.5\%$ defaults; dynamic fee policy and shadow mode; post-promotion risk envelope; tuned stress budget; fork tests of the hook; fuzz and exploit suites; pull-feed integration. New code is to use Solidity $\ge0.8.38$.\\\bottomrule
+\end{tabular}
+\end{table}
+
+The hook's \code{\_excess} already implements the full rule. Its \code{\_close} still calls the unclipped, uncoupled update. Fixing that needs the module carve-out first, which is a main-build task. None of this has been committed.
+
+\section{The decision that is yours: the pitch}
+\begin{description}\itemsep3pt
+\item[A. ``Curators earn capital by beating passive.''] Not supported. One candidate in 440 beat its controls and it lost 21.9\% a year unhedged. Pitching A would assert something our own evidence does not show.
+\item[B. ``Bounded trials, honest rejection, a safety layer, and a bounded dynamic fee.''] Supported. Canary is the machine that gives an unproven strategy a tiny, loss-limited trial; says no reliably and cheaply when there is no edge; caps what a failure costs; lets depositors leave in kind; and improves passive economics through the fee. It would say yes to an edge of 5 APR points or more within one window. This is the framing I recommend, and the choice is yours.
+\end{description}
+\begin{caution}{What B still rests on that data cannot supply}
+Willingness to pay for rejection; who funds the trials and the checkpoints; a curator with a genuine edge; capacity at incumbent scale; the post-promotion risk envelope (reduce-only emergency limits, bond coverage). These need people and money, not more replays.
+\end{caution}
+
+\section{What happens when you say go}
+In this order, nothing before your confirmation:
+\begin{enumerate}\itemsep1pt
+\item Your pitch decision (A or B, or another).
+\item Write the post-promotion risk envelope.
+\item Module carve-out, then clip plus capital coupling in \code{\_close}, with the property tests from \code{floorcheck.py} ported to Solidity.
+\item \code{poke()} and the fee-budget gate; $b=0.5\%$ defaults.
+\item Fee policy in shadow mode.
+\item Fork tests of the hook; fuzz and exploit suites.
+\end{enumerate}
+
+\section{Check that you own it}
+Answer each from memory; the answers are right under it.
+\begin{enumerate}\itemsep4pt
+\item \emph{Why does an LP lose money to arbitrageurs, and roughly how much a year?} Because the pool price lags the outside price and arbitrage trades at the stale price; about $\sigma^2/8$ of pool value for a full-range pool (4.5\% at 60\% volatility).
+\item \emph{Why compare against twins and not look at a strategy's return?} A strategy's return mixes skill with the direction of the asset and with the opening range; only the difference from controls isolates what management added.
+\item \emph{Why hedge the score but also gate on raw return?} Hedging isolates skill; depositors hold raw. Hedged edge that comes with holding more of a falling asset is not worth having.
+\item \emph{State the false-promotion bound and its one condition.} $\Pr(\text{ever reach }M)\le1/M$ for a strategy whose clipped excess has non-positive conditional mean.
+\item \emph{Why must $b$ be at least the stop level?} The proof needs epoch losses of at most $b$; a stop at $0.5\%$ with $b=0.2\%$ lets epochs lose more than $b$, breaking the bound by two to three times.
+\item \emph{What is $0.5\bp$?} The most a candidate can lose over its whole life on evidence-visible epochs: $w_0/\kappa=1\%/200$.
+\item \emph{Why does promotion take months?} The Kelly time to multiply wealth by $M$ is $2\ln M\cdot365/\mathrm{IR}^2$ days; an IR of 3 and $M=50$ is about 317 days.
+\item \emph{What did Round~4 find?} Of 440 candidates 81 beat the full-range twin, 19 beat their own frozen entry, 1 beat all controls (and lost 21.9\% raw), 0 passed with the dual gate. The old winners were the opening range.
+\item \emph{What can a fee do that a curator cannot?} Win back part of arbitrage losses for passive LPs (+0.24 to +0.93 APR points), with a bounded downside near 0.3; it creates no winners.
+\item \emph{What protects depositors in a tail event?} Weight, not statistics: the stress cap, the stop, and in-kind exit.
+\end{enumerate}

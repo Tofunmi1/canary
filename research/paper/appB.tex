@@ -1,0 +1,32 @@
+\chapter{Where everything lives, and what to read next}
+
+\section{Repository map}
+\begin{longtable}{@{}p{6.3cm}p{7.2cm}@{}}\toprule
+File & What it holds\\\midrule\endhead
+\code{UHI11\_CANARY\_IDEA.md} & the idea, mechanism, architecture (updated for the clipped, coupled rule)\\
+\code{research/CANARY\_RESEARCH\_ROUND2.md} & Rounds 2 to 4: windows, false promotion, gates, feeds, fee, stops, the reckoning\\
+\code{research/CANARY\_JUDGE\_REPLAY.md} & judges, 14 pools, repairs, dual gate, stress cap, fee tier, pool scope\\
+\code{research/CANARY\_PROOFS.md}, \code{CANARY\_MATHS.md} & earlier proofs (superseded in part; the rule here is current)\\
+\code{research/REAL\_REPLAY\_RESULTS.md} & the first real-swap replay and the scoring correction\\
+\code{research/CANARY\_FEE\_POLICY\_DESIGN.md} & the bounded dynamic fee\\
+\code{research/CANARY\_FORK\_RESULTS.md} & fork tests of accounting and the value formula\\
+\code{research/CANARY\_LEARNING\_PATH.md} & the reading list and a five-session plan\\
+\code{research/reports/Canary concept validation and improvements.md} & the external review\\
+\code{research/lab/real/pools/judge.py} & the replay engine (frozen own-entry control, full rule, raw baselines)\\
+\code{.../fullrule.py}, \code{decomp.py} & Round 4 scores, decomposition and detectable edge\\
+\code{.../fwer.py}, \code{floorcheck.py} & false-promotion resampling, loss-floor property test\\
+\code{.../run\_v2.sh}, \code{jobs\_v2.txt} & rebuilds the 27 pool-window summaries\\
+\code{canary/} & the prototype contracts and tests\\\bottomrule
+\end{longtable}
+
+\section{External sources named in our notes}
+These are what our own notes cite. Items marked (unverified) were recalled from memory or from a search summary and should be checked before anything is quoted.
+\begin{itemize}\itemsep2pt
+\item Uniswap v3 whitepaper and v4 documentation (hooks, flash accounting, dynamic fees, transient storage).
+\item Milionis, Moallemi, Roughgarden and Zhang, \emph{Automated Market Making and Loss-Versus-Rebalancing}: the $\sigma^2/8$ result (unverified as to exact form).
+\item Shafer and Vovk, game-theoretic probability and testing by betting; Ville's inequality; e-process literature. Starting points from our notes: the SAVI overview hosted at Royal Holloway, and a 2024 paper on test martingales as capitalised assets (arXiv 2406.15867). Kelly's growth-optimal betting for the speed limit.
+\item Chainlink price feed addresses and deviation / heartbeat thresholds (docs.chain.link; thresholds change): ETH/USD, BTC/USD and ETH/BTC at 0.5\% / 1\,h as of 2026-11-18. Data Streams on-chain verification docs for the pull-based option (cost unmeasured).
+\end{itemize}
+
+\section{Suggested reading order for you}
+Chapters 1 and 2 if you want the market maths cold; then 3 and 4; then 7 before 6 if you only have an hour (the reckoning explains how to read the winner tables). \code{CANARY\_LEARNING\_PATH.md} has the resources behind every chapter and a five-session plan.

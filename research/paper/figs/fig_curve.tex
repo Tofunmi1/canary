@@ -1,0 +1,19 @@
+\begin{figure}[!htb]\centering
+\begin{tikzpicture}[font=\small,x=1.15cm,y=1.15cm]
+\draw[->,muted] (0,0) -- (6.2,0) node[right]{ETH in pool ($x$)};
+\draw[->,muted] (0,0) -- (0,5.6) node[above]{USDC in pool ($y$)};
+\draw[accent,very thick,domain=0.75:5.6,samples=60] plot (\x,{4/\x});
+\node[accent,anchor=west] at (3.3,1.55) {$xy=k$};
+\fill[ink] (1.6,2.5) circle (2pt) node[above right]{A};
+\fill[ink] (2.5,1.6) circle (2pt) node[above right]{B};
+\draw[warn,thick,dashed] (0.6,3.4375) -- (3.0,0.9375);
+\node[warn,anchor=west,align=left] at (3.2,3.5) {slope at A $=-y/x$\\ = minus the price};
+\draw[good,thick,->] (1.6,0.05) -- (2.5,0.05);
+\node[good,anchor=north] at (2.05,0) {trader pays in 0.9 ETH};
+\draw[good,thick,->] (0.05,2.5) -- (0.05,1.6);
+\node[good,anchor=east,align=right] at (-0.05,2.05) {pool pays\\out 0.9 USDC};
+\draw[dotted,muted] (1.6,0) -- (1.6,2.5) -- (0,2.5);
+\draw[dotted,muted] (2.5,0) -- (2.5,1.6) -- (0,1.6);
+\end{tikzpicture}
+\caption{The whole pool in one picture. The state is a point on the curve $xy=k$. A swap slides the point along it. The price is the steepness of the curve at that point, so buying ETH pushes the point left and up the curve and makes ETH dearer; the pool never needs an order book.}
+\end{figure}

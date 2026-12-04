@@ -1,0 +1,27 @@
+wbtcusdc3000_s5 swaps_wbtcusdc3000_exact.json bin bn1s_BTCUSDT.npz DEC=-2
+wbtcusdt3000_s5 swaps_wbtcusdt3000_exact.json bin bn1s_BTCUSDT.npz DEC=-2
+ethusdc3000_s5 swaps_eth3000_exact.json bin bn1s_full.npz DEC=-12
+ethusdt3000_s5 swaps_ethusdt3000_exact.json bin bn1s_full.npz DEC=-12
+usdccbbtc3000_s5 swaps_usdccbbtc3000_exact.json bin bn1s_BTCUSDT.npz DEC=2 INV=1 USD1=72242 DEC1=8
+ethlink3000_s5 swaps_ethlink3000_exact.json bin bn1s_full.npz REF2=bn1s_LINKUSDT.npz DEC=0 USD1=10.133 DEC1=18
+ethuni3000_s5 swaps_ethuni3000_exact.json bin bn1s_full.npz REF2=bn1s_UNIUSDT.npz DEC=0 USD1=5.121 DEC1=18
+ethwbtc3000_s5 swaps_ethwbtc3000_exact.json bin bn1s_ETHBTC.npz DEC=-10 USD1=72242 DEC1=8
+ethdai3000_s5 swaps_ethdai3000_exact.json bin bn1s_full.npz DEC=0 USD1=1 DEC1=18
+wbtcusdc3000_gap swaps_wbtcusdc3000_gap_exact.json bin gap_BTCUSDT.npz DEC=-2 BLOCKTS=blockts_gap.json
+wbtcusdt3000_gap swaps_wbtcusdt3000_gap_exact.json bin gap_BTCUSDT.npz DEC=-2 BLOCKTS=blockts_gap.json
+ethusdc3000_gap swaps_ethusdc3000_gap_exact.json bin gap_ETHUSDT.npz DEC=-12 BLOCKTS=blockts_gap.json
+ethusdt3000_gap swaps_ethusdt3000_gap_exact.json bin gap_ETHUSDT.npz DEC=-12 BLOCKTS=blockts_gap.json
+usdccbbtc3000_gap swaps_usdccbbtc3000_gap2_exact.json bin gap_BTCUSDT.npz DEC=2 INV=1 USD1=90000 DEC1=8 BLOCKTS=blockts_gap.json
+ethlink3000_gap swaps_ethlink3000_gap_exact.json bin gap_ETHUSDT.npz REF2=gap_LINKUSDT.npz DEC=0 USD1=13 DEC1=18 BLOCKTS=blockts_gap.json
+ethuni3000_gap swaps_ethuni3000_gap_exact.json bin gap_ETHUSDT.npz REF2=gap_UNIUSDT.npz DEC=0 USD1=7 DEC1=18 BLOCKTS=blockts_gap.json
+ethwbtc3000_gap swaps_ethwbtc3000_gap_exact.json bin gap_ETHBTC.npz DEC=-10 USD1=90000 DEC1=8 BLOCKTS=blockts_gap.json
+ethdai3000_gap swaps_ethdai3000_gap_exact.json bin gap_ETHUSDT.npz DEC=0 USD1=1 DEC1=18 BLOCKTS=blockts_gap.json
+wbtcusdc3000_bull swaps_wbtcusdc3000_bull_exact.json bin bull_BTCUSDT.npz DEC=-2 BLOCKTS=blockts_bull.json
+wbtcusdt3000_bull swaps_wbtcusdt3000_bull_exact.json bin bull_BTCUSDT.npz DEC=-2 BLOCKTS=blockts_bull.json
+ethusdc3000_bull swaps_ethusdc3000_bull_exact.json bin bull_ETHUSDT.npz DEC=-12 BLOCKTS=blockts_bull.json
+ethusdt3000_bull swaps_ethusdt3000_bull_exact.json bin bull_ETHUSDT.npz DEC=-12 BLOCKTS=blockts_bull.json
+usdccbbtc3000_bull swaps_usdccbbtc3000_bull_exact.json bin bull_BTCUSDT.npz DEC=2 INV=1 USD1=100000 DEC1=8 BLOCKTS=blockts_bull.json
+ethlink3000_bull swaps_ethlink3000_bull_exact.json bin bull_ETHUSDT.npz REF2=bull_LINKUSDT.npz DEC=0 USD1=17 DEC1=18 BLOCKTS=blockts_bull.json
+ethuni3000_bull swaps_ethuni3000_bull_exact.json bin bull_ETHUSDT.npz REF2=bull_UNIUSDT.npz DEC=0 USD1=7 DEC1=18 BLOCKTS=blockts_bull.json
+ethwbtc3000_bull swaps_ethwbtc3000_bull_exact.json bin bull_ETHBTC.npz DEC=-10 USD1=100000 DEC1=8 BLOCKTS=blockts_bull.json
+ethdai3000_bull swaps_ethdai3000_bull_exact.json bin bull_ETHUSDT.npz DEC=0 USD1=1 DEC1=18 BLOCKTS=blockts_bull.json

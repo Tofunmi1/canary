@@ -1,0 +1,57 @@
+22 pool-windows above the revenue floor
+
+=== D. Single-epoch (daily) losses: does a freeze threshold ever bind beyond the stop? ===
+440 candidate series, 91524 epochs, stops recorded in the replay: 12229
+excess per epoch (vs full-range twin): share of epochs below each level
+  excess < - 0.5% :  5.791% of epochs,  74.8% of series have one
+  excess < - 1.0% :  0.283% of epochs,  30.0% of series have one
+  excess < - 2.0% :  0.092% of epochs,  13.4% of series have one
+  excess < - 5.0% :  0.013% of epochs,   2.7% of series have one
+  excess < -10.0% :  0.007% of epochs,   1.4% of series have one
+raw return per epoch (includes market direction): share below each level
+  raw < - 1.0% :  4.113% of epochs,  74.8% of series have one
+  raw < - 2.0% :  0.977% of epochs,  37.7% of series have one
+  raw < - 5.0% :  0.077% of epochs,  10.9% of series have one
+  raw < -10.0% :  0.011% of epochs,   2.0% of series have one
+  raw < -20.0% :  0.006% of epochs,   1.1% of series have one
+worst single epoch excess: -49.30%   worst raw: -25.16%
+
+=== E. Fee vesting and clawback: share of minted fee value that survives a vesting window V (epochs=days) ===
+  IR | minted (bp of NAV, 181d) | survival after vest V =    0     1     3     7    14    30    60
+   0 |                169.5     | 100%   77%   62%   51%   42%   34%   28%
+   3 |                600.1     | 100%   83%   72%   65%   60%   55%   52%
+  10 |               1927.2     | 100%   89%   84%   81%   79%   78%   78%
+
+=== F. Poke gate and reward: fee income per oracle round vs the gas cost of a poke ===
+oracle rounds per day (0.5%/1h feed): median 31, range 20 to 57
+pool fees per oracle round, USD: median 190, 10th pct 71, 90th pct 422
+
+ gas 300,000 at 5 gwei, ETH $1800 -> poke costs $2.70; the 10x gate needs $27 of OUR fees per poke
+  hook share of pool liquidity s -> pool-windows passing the gate every round | rounds per poke needed (median)
+   s =   1.0% :   0.0% |    15
+   s =   5.0% :   4.5% |     3
+   s =  20.0% :  68.2% |     1
+   s = 100.0% : 100.0% |     1
+  percent-of-fees reward needed to repay one poke each round, at s = 5%: median 28.4% of our fee income
+
+ gas 658,000 at 5 gwei, ETH $1800 -> poke costs $5.92; the 10x gate needs $59 of OUR fees per poke
+  hook share of pool liquidity s -> pool-windows passing the gate every round | rounds per poke needed (median)
+   s =   1.0% :   0.0% |    32
+   s =   5.0% :   0.0% |     7
+   s =  20.0% :  31.8% |     2
+   s = 100.0% :  90.9% |     1
+  percent-of-fees reward needed to repay one poke each round, at s = 5%: median 62.2% of our fee income
+
+=== G. Deleverage: shrink to the cap vs widen to fit it (analytic) ===
+check against the spec's stress table (half-width -> stress loss of own value): spec says 0.002: 9.5%, 0.05: 8.3%, 0.2: 4.3%, 0.8: 1.1%
+   w=0.002:  9.49%
+   w=0.050:  8.45%
+   w=0.200:  5.62%
+   w=0.800:  1.63%
+
+incumbent holds half the pool (V0=0.5), budget = 2% of the pool; fee income is proportional to in-range liquidity L
+    w0 |  shrink: kept in range |  L shrink | widen to w |  L widen | widen/shrink L
+ 0.002 |                 42.1% |  105.6264 |      0.298 |   2.0444 |   0.02
+ 0.010 |                 43.0% |   21.8203 |      0.298 |   2.0444 |   0.09
+ 0.050 |                 47.3% |    5.0394 |      0.298 |   2.0444 |   0.41
+ 0.200 |                 71.1% |    2.1126 |      0.298 |   2.0444 |   0.97

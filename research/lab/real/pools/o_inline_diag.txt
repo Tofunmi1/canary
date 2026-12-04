@@ -1,0 +1,28 @@
+== wbtcusdc3000_s5
+DIAG pool-ref deviation |log(pool/ref)| in bp: all swap ends median 4.0 mean 12.4
+DIAG inline (first swap after a new round)    median    4.7 mean   12.3 bp; 90th pct   36.3; share above 20bp 20.8%
+DIAG poke 60s after the round                 median    4.2 mean   11.2 bp; 90th pct   31.9; share above 20bp 18.3%
+DIAG poke 300s after the round                median    4.2 mean   11.7 bp; 90th pct   34.3; share above 20bp 19.7%
+DIAG random swaps                             median    4.2 mean   13.5 bp; 90th pct   34.3; share above 20bp 19.6%
+DIAG swap size at inline checkpoints: median $3,486 vs all swaps median $3,091
+== wbtcusdt3000_gap
+DIAG pool-ref deviation |log(pool/ref)| in bp: all swap ends median 6.1 mean 14.8
+DIAG inline (first swap after a new round)    median    7.7 mean   15.2 bp; 90th pct   42.4; share above 20bp 28.5%
+DIAG poke 60s after the round                 median    6.6 mean   14.0 bp; 90th pct   38.7; share above 20bp 25.7%
+DIAG poke 300s after the round                median    7.2 mean   14.8 bp; 90th pct   41.4; share above 20bp 26.7%
+DIAG random swaps                             median    6.0 mean   15.2 bp; 90th pct   36.9; share above 20bp 24.4%
+DIAG swap size at inline checkpoints: median $3,011 vs all swaps median $2,948
+== ethlink3000_gap
+DIAG pool-ref deviation |log(pool/ref)| in bp: all swap ends median 5.2 mean 9.8
+DIAG inline (first swap after a new round)    median    6.1 mean   12.9 bp; 90th pct   33.7; share above 20bp 19.3%
+DIAG poke 60s after the round                 median    5.8 mean   11.9 bp; 90th pct   29.7; share above 20bp 16.7%
+DIAG poke 300s after the round                median    5.7 mean   11.7 bp; 90th pct   29.0; share above 20bp 16.5%
+DIAG random swaps                             median    5.3 mean   10.0 bp; 90th pct   23.3; share above 20bp 12.4%
+DIAG swap size at inline checkpoints: median $4,136 vs all swaps median $5,484
+== ethusdc3000_gap
+DIAG pool-ref deviation |log(pool/ref)| in bp: all swap ends median 10.9 mean 16.4
+DIAG inline (first swap after a new round)    median   15.0 mean   20.6 bp; 90th pct   46.9; share above 20bp 40.0%
+DIAG poke 60s after the round                 median   12.3 mean   17.8 bp; 90th pct   41.5; share above 20bp 33.7%
+DIAG poke 300s after the round                median   12.4 mean   17.8 bp; 90th pct   41.7; share above 20bp 33.7%
+DIAG random swaps                             median   10.8 mean   16.5 bp; 90th pct   38.2; share above 20bp 29.5%
+DIAG swap size at inline checkpoints: median $6,723 vs all swaps median $3,436

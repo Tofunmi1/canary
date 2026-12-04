@@ -1,0 +1,19 @@
+\begin{figure}[!htb]\centering
+\begin{tikzpicture}[font=\small,node distance=0.45cm,
+ box/.style={draw=ink,rounded corners=2pt,fill=paleblue,minimum height=1.1cm,text width=2.5cm,align=center,inner sep=3pt},
+ src/.style={draw=ink,rounded corners=2pt,fill=palegray,minimum height=1.1cm,text width=2.5cm,align=center,inner sep=3pt},
+ arr/.style={-{Stealth},thick,ink}]
+\node[src] (s1) {v4 \code{Swap} and \code{ModifyLiquidity} events};
+\node[src,below=0.5cm of s1] (s2) {Binance 1-second closes (the ``true'' price)};
+\node[box,right=1.0cm of s1] (b1) {rebuild exact liquidity per tick};
+\node[box,right=of b1] (b2) {replay 20 to 40 strategies per pool};
+\node[box,right=0.5cm of b2,fill=palegreen] (b3) {judge: oracle checkpoints};
+\node[box,below=0.8cm of b2,fill=palegreen] (c) {five scores H, F, O, RF, RS};
+\node[box,right=1.0cm of c,fill=paleamber,text width=3.0cm] (d) {winner: APR $>0$ and daily $t\ge2$};
+\draw[arr] (s1)--(b1); \draw[arr] (b1)--(b2); \draw[arr] (b2)--(b3);
+\draw[arr] (s2.east) -| (b3.south);
+\draw[arr] (b3.south) |- ([yshift=0.4cm]c.north east) -- (c.north east);
+\draw[arr] (c)--(d);
+\end{tikzpicture}
+\caption{The replay lab. Real events rebuild what each position would have earned; real prices from outside the chain mark it. Five different scores read the same replays, so we can see which definition of ``winner'' survives.}
+\end{figure}

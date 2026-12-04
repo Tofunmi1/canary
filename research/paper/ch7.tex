@@ -1,0 +1,111 @@
+\chapter{The reckoning: testing the rule we actually advertise}\label{ch:reckoning}
+
+An outside review made three charges: the replay never tested the full rule Canary advertises; the false-promotion and loss-floor guarantees needed conditions we had not checked; and the ``static-range lane'' contradicted the identical-twin rule. All three were checked against code and data. This chapter is the first. It is the most important chapter in the book.
+
+\section{Five scores for the same candidates}
+The old replay scored a candidate against the full-range twin only. But the rule Canary \emph{says} it uses is $x_t=h_{\text{cand}}-\max(h_{\text{inc}},h_{\text{full}},h_{\text{own}})$. In the replay the incumbent is the full-range twin, so the missing control was the frozen own entry. We added it, plus raw (unhedged) baselines, and decomposed each strategy's P\&L. Scores, all on the oracle judge (0.5\% / 1\,h feed), summed per day, a winner meaning APR $>0$ and ordinary daily $t\ge2$:
+\begin{description}\itemsep1pt
+\item[H] hedged excess over the full-range twin (the old score);
+\item[F] the \textbf{full rule}: hedged excess over the best control;
+\item[O] \textbf{management only}: candidate minus its own frozen entry;
+\item[RF] \textbf{raw} net excess over the full-range twin (what an unhedged depositor gets instead of passive);
+\item[RS] raw net excess over a declared static $\pm50\%$ range (an ordinary-LP baseline).
+\end{description}
+A \textbf{revenue floor} of 100 swaps/day and \$1{,}000/day of fees keeps 22 of 27 pool-windows (440 candidate runs); ETH/DAI in all windows, ETH/WBTC falling and USDC/cbBTC rising fall below it. Every one of the 27 pool-windows reproduced its earlier results exactly before the new scores were read.
+
+\section{The funnel}
+
+\begin{figure}[!htb]\centering
+\hbars{440}{7.6}{{Candidate runs (22 pool-windows)/440/muted},{H: beat the full-range twin (old score)/81/accent},{O: management only/19/amber},{F: the full rule/1/warn},{RF: raw vs full range/1/warn},{RS: raw vs static $\pm50\%$/0/warn},{F and the dual gate/0/warn}}
+\caption{Winners on each score, out of 440 candidate runs. About 10 spurious winners are expected by chance on any single score, so the 19 management-only winners are indistinguishable from noise.}
+\end{figure}
+
+\begin{verdict}{Read the funnel carefully}
+81 candidates beat the full-range twin, but \textbf{only 1 beats the best of its controls}, and that one (ETH/WBTC rising, range-order 0.2: $F=+2.05\%$ APR, $t=2.2$, nine stops) lost $-21.9\%$ APR raw and is blocked by the dual gate. \textbf{No candidate passes the full rule and the dual gate.}
+\end{verdict}
+
+\section{The old winners were the opening range}
+Recall the identity from Chapter~\ref{ch:econ}: $h_c-h_f=(h_{\text{own}}-h_f)+(h_c-h_{\text{own}})$. For the 81 H-winners the median hedged excess is $+3.93\%$ APR. It splits into
+\[
+\underbrace{+3.97}_{\text{configuration}}\;+\;\underbrace{0.00}_{\text{management}},
+\]
+and management is positive for only 41\% of them. A \emph{frozen} concentrated range, delta-hedged, earns more fees than it pays in adverse selection on these pools. \textbf{Moving it adds nothing.} The ``active skill'' of range-order re-ranging in Chapter~\ref{ch:winners} was its opening range.
+
+\begin{aside}{A caveat I want you to keep}
+Round~4 scores run on the \emph{oracle-judge} series, the one a hook can compute. That judge reads smaller edges than the continuous-hedge truth (for example static $\pm30\%$ on ETH/USDC 0.3\% falling: $+2.2$ APR on truth, $+0.3$ on the oracle series), and earlier single-cell truth comparisons showed larger gaps between range-order and its own static band (ETH/USDC 0.3\% falling: $+17.0$ against $+1.0$ at $\pm10\%$). We did not recompute the full rule on the truth series, so whether the judge understates management for some families is \textbf{untested}. What is established is that, on the judge a hook can actually run, management adds nothing detectable.
+\end{aside}
+
+\section{Where the money goes: active strategies pay back what they collect}
+Median APR points against the full-range twin across the 22 pool-windows, by family:
+
+\begin{figure}[!htb]\centering
+\begin{tikzpicture}[font=\small,x=0.1cm,y=1cm]
+  % axis zero at x=0, scale 1 point = 0.1cm... use 1pt=1.6mm
+ \begin{scope}[x=0.16cm]
+ \foreach \y/\n/\a/\b/\c/\d/\t in {0/Re-centre/19.7/-17.5/-7.3/-20.6/-29.2, -1.8/Range-order/20.8/-16.7/-6.4/-20.4/-24.8, -3.6/Trend/24.8/-20.2/-12.0/-20.1/-32.6, -5.4/Static/5.0/-2.7/-1.1/-9.9/-11.0}{
+   \node[anchor=east] at (-36,\y-0.6) {\n};
+   \fill[good] (0,\y) rectangle (\a,\y-0.28);
+   \fill[warn] (0,\y-0.32) rectangle (\b,\y-0.60);
+   \fill[amber] (0,\y-0.64) rectangle (\c,\y-0.92);
+   \fill[muted] (0,\y-0.96) rectangle (\d,\y-1.24);
+   \draw[ink,very thick] (\t,\y+0.05) -- (\t,\y-1.29);
+ }
+ \draw[ink] (0,0.3) -- (0,-7.0);
+ \foreach \v in {-30,-20,-10,10,20}{\node[font=\scriptsize,anchor=north] at (\v,-7.0){\v};\draw[muted!50,very thin](\v,0.3)--(\v,-7.0);}
+ \node[font=\scriptsize,anchor=north] at (0,-7.0){0};
+ \end{scope}
+ \begin{scope}[x=0.16cm]
+ \foreach \lx/\ly/\c/\t in {-36/-7.9/good/fees collected, -14/-7.9/warn/adverse selection, 10/-7.9/amber/conversion cost, -36/-8.5/muted/directional exposure}{
+   \fill[\c] (\lx,\ly) rectangle ({\lx+1.8},{\ly+0.3}); \node[font=\scriptsize,anchor=west] at ({\lx+2.5},{\ly+0.15}) {\t};}
+ \draw[ink,very thick] (-13,-8.55)--(-13,-8.2); \node[font=\scriptsize,anchor=west] at (-11.5,-8.35) {total};
+ \end{scope}
+ \end{tikzpicture}
+\caption{Median APR points relative to the full-range twin (hedged-minus-twin pieces, 22 pool-windows). Medians of each column do not add to the median of the total.}
+\end{figure}
+
+Active management collects 20 to 28 points \emph{more fees} than the twin and pays nearly all of it straight back to adverse selection, then loses the conversion cost and the exposure difference. Protect-type strategies sit within 0.5 points of the twin. Raw totals against the full-range twin (median APR points): re-centre $-29.2$, range-order $-24.8$, trend $-32.6$, static $-11.0$, protect about $-0.5$.
+
+\begin{keyidea}{First-principles reading}
+A narrow range collects more fee per swap, but it also sits where arbitrageurs trade, so it takes a larger share of the adverse-selection bill. In these pools the extra fees and the extra LVR roughly cancel; what is left is cost and exposure. A curator beats passive only by being \emph{better than an arbitrageur at timing} or by owning a cheaper way to rebalance. We found no sign of either in seven families.
+\end{keyidea}
+
+\section{Persistence is the configuration persisting}
+Earlier we found that 78\% of hedged winners are winners again in the next window and called it skill. Under the same definition it is 80\% (51 of 64 carried). But in the \emph{next} window:
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}p{3.6cm}rrp{5.6cm}@{}}\toprule
+Winner group & Carried & Still win & Next window\\\midrule
+H (truth) & 64 & 51 (80\%) & hedged median $+4.26$; management effect $-0.77$; raw vs full range $-7.46$\\
+H with dual gate & 26 & 9 (35\%) & \\
+O (management only) & 14 & 1 (7\%) & consistent with noise\\\bottomrule
+\end{tabular}
+\end{table}
+
+A configuration that was good last window is good again: the opening range persists. The management effect is not there to persist. The stricter oracle-series definition gives 19 of 42 (45\%) for H.
+
+\section{Raw versus hedged: what an unhedged depositor actually gets}
+Hedged winners earn their edge only if someone hedges the delta difference against the twin. Raw excess against the full-range twin, carried to the next window (median APR points): re-centre $-10.4$, range-order $-12.9$, trend $-16.2$, volatility-scaled $-42.5$. \textbf{Only static ranges are near zero or better}: $\pm50\%$ $+2.3$, $\pm30\%$ $-4.6$, $\pm10\%$ $-14.7$. A raw gate on the \emph{previous} window does not fix it: among hedged winners with raw $\ge-2\%$ in window A, the next-window raw median is $-6.5\%$, because raw excess changes level with the market regime even where its family sign persists.
+
+\section{Power: what these tests could and could not have seen}
+A single 181-day window detects ($t=2$) a management edge on the full rule of about:
+
+\begin{figure}[!htb]\centering
+\hbars{10}{6.0}{{Static/2.4/accent},{Range-order/5.2/accent},{Re-centre/6.3/accent},{Trend/6.9/accent},{Volatility-scaled/9.2/accent}}
+\caption{Minimum detectable management edge, APR points, per 181-day window on the full-rule score. For the raw tests it is about 18 to 21 points.}
+\end{figure}
+
+So the correct statement is \textbf{``no management edge of about 5 APR points or more in any of seven families across three regimes''}, not ``none exists''. The machinery would have found an edge of 5 or more within a window. The 19 management-only winners against about 10 expected by chance, with 7\% persistence, are consistent with no edge.
+
+\section{What survives, and what does not}
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}p{6.4cm}p{7.3cm}@{}}\toprule
+Earlier claim & Status after the reckoning\\\midrule
+``Concentrated ranges beat full range, hedged'' & \textbf{Survives} as a statement about the opening configuration.\\
+``Curators' management beat passive'' & \textbf{Not supported}: management $0.00$ on H winners; 1 of 440 on F; 0 after the dual gate.\\
+``78\% persistence shows skill'' & \textbf{Withdrawn}: it is the opening range persisting.\\
+``Active winners exist in 0.3\% pools'' & \textbf{Reinterpreted}: configuration winners, not management winners.\\
+``Static ranges earn a lane'' & \textbf{Withdrawn}: under the identical-control rule a static candidate scores zero management.\\
+The tier effect (no winners at 0.01 to 0.05\%) & \textbf{Survives}.\\\bottomrule
+\end{tabular}
+\end{table}

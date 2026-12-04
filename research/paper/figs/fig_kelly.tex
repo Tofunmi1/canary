@@ -1,0 +1,22 @@
+\begin{figure}[!htb]\centering
+\begin{tikzpicture}[font=\small,x=1cm,y=1cm]
+\draw[->,muted] (0,0) -- (7.4,0) node[right]{IR}; \draw[->,muted] (0,0) -- (0,5.4) node[above]{days to reach cap (log scale)};
+\draw[muted!50] (0,0.00) -- (6.9,0.00); \node[anchor=east] at (0,0.00) {10};
+\draw[muted!50] (0,1.35) -- (6.9,1.35); \node[anchor=east] at (0,1.35) {100};
+\draw[muted!50] (0,2.70) -- (6.9,2.70); \node[anchor=east] at (0,2.70) {1{,}000};
+\draw[muted!50] (0,3.34) -- (6.9,3.34); \node[anchor=east] at (0,3.34) {3{,}000};
+\draw[muted] (0.00,0) -- (0.00,-0.08); \node[anchor=north] at (0.00,-0.08) {1};
+\draw[muted] (1.87,0) -- (1.87,-0.08); \node[anchor=north] at (1.87,-0.08) {2};
+\draw[muted] (2.96,0) -- (2.96,-0.08); \node[anchor=north] at (2.96,-0.08) {3};
+\draw[muted] (4.33,0) -- (4.33,-0.08); \node[anchor=north] at (4.33,-0.08) {5};
+\draw[muted] (6.20,0) -- (6.20,-0.08); \node[anchor=north] at (6.20,-0.08) {10};
+\draw[accent,very thick] plot[smooth] coordinates {(0.00,3.32) (0.60,3.05) (1.09,2.84) (1.51,2.66) (1.87,2.50) (2.18,2.36) (2.47,2.24) (2.72,2.13) (2.96,2.03) (3.17,1.93) (3.37,1.85) (3.56,1.77) (3.73,1.69) (3.90,1.62) (4.05,1.55) (4.20,1.49) (4.33,1.43) (4.46,1.37) (4.59,1.32) (4.71,1.26) (4.82,1.21) (4.93,1.17) (5.04,1.12) (5.14,1.08) (5.24,1.03) (5.33,0.99) (5.43,0.95) (5.51,0.91) (5.60,0.88) (5.68,0.84) (5.76,0.81) (5.84,0.77) (5.92,0.74) (5.99,0.71) (6.06,0.68) (6.13,0.64) (6.20,0.62)}; \node[accent,anchor=south west] at (0.5,3.85) {$M=50$};
+\draw[good,very thick] plot[smooth] coordinates {(0.00,3.16) (0.60,2.90) (1.09,2.68) (1.51,2.50) (1.87,2.35) (2.18,2.21) (2.47,2.08) (2.72,1.97) (2.96,1.87) (3.17,1.78) (3.37,1.69) (3.56,1.61) (3.73,1.53) (3.90,1.46) (4.05,1.40) (4.20,1.33) (4.33,1.27) (4.46,1.21) (4.59,1.16) (4.71,1.11) (4.82,1.06) (4.93,1.01) (5.04,0.96) (5.14,0.92) (5.24,0.88) (5.33,0.84) (5.43,0.80) (5.51,0.76) (5.60,0.72) (5.68,0.68) (5.76,0.65) (5.84,0.62) (5.92,0.58) (5.99,0.55) (6.06,0.52) (6.13,0.49) (6.20,0.46)}; \node[good,anchor=north east] at (6.5,0.35) {$M=20$};
+\fill[ink] (0.00,3.32) circle (2pt);
+\fill[ink] (2.96,2.03) circle (2pt);
+\fill[ink] (6.20,0.62) circle (2pt);
+\node[ink,anchor=west] at (0.4,4.75) {IR 1: 7.8 years};
+\node[ink,anchor=south west] at (3.15,2.3) {IR 3: 317 days};
+\end{tikzpicture}
+\caption{The speed limit of any safe test. The time needed to certify skill falls with the \emph{square} of the information ratio: doubling the edge quarters the time. A strategy with IR~1 needs about eight years to reach $M=50$. This is a property of sequential testing, not a flaw we can engineer away.}
+\end{figure}

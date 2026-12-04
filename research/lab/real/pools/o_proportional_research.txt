@@ -1,0 +1,20 @@
+=== Exit-side attack: best P&L over pushes up to 35%, % of the hook's value (attacker owns ALL of the hook, phi = 1; this is the worst case) ===
+every number is <= 0 if a push can never pay; the push shown is the one that gets closest to zero
+
+   hook position |    fee | hook share  1% | hook share  5% | hook share 20% | hook share 50% | hook share 90%
+  tight (+-0.5%) |  0.05% |  -0.2494% ( +0.1%) |  -0.0489% ( +0.1%) |  -0.0113% ( +0.1%) |  -0.0038% ( +0.1%) |  -0.0015% ( +0.1%)
+  tight (+-0.5%) |  0.30% |  -1.5004% ( +0.1%) |  -0.2940% ( +0.1%) |  -0.0679% ( +0.1%) |  -0.0226% ( +0.1%) |  -0.0092% ( +0.1%)
+   medium (+-5%) |  0.05% |  -0.0255% ( +0.1%) |  -0.0050% ( +0.1%) |  -0.0012% ( +0.1%) |  -0.0004% ( +0.1%) |  -0.0002% ( +0.1%)
+   medium (+-5%) |  0.30% |  -0.1534% ( +0.1%) |  -0.0301% ( +0.1%) |  -0.0069% ( +0.1%) |  -0.0023% ( +0.1%) |  -0.0009% ( +0.1%)
+    wide (+-25%) |  0.05% |  -0.0056% ( +0.1%) |  -0.0011% ( +0.1%) |  -0.0003% ( +0.1%) |  -0.0001% ( +0.1%) |  -0.0000% ( +0.1%)
+    wide (+-25%) |  0.30% |  -0.0338% ( +0.1%) |  -0.0066% ( +0.1%) |  -0.0015% ( +0.1%) |  -0.0005% ( +0.1%) |  -0.0002% ( +0.1%)
+      full range |  0.05% |  -0.0012% ( +0.1%) |  -0.0002% ( +0.1%) |  -0.0001% ( +0.1%) |  -0.0000% ( +0.1%) |  -0.0000% ( +0.1%)
+      full range |  0.30% |  -0.0075% ( +0.1%) |  -0.0015% ( +0.1%) |  -0.0003% ( +0.1%) |  -0.0001% ( +0.1%) |  -0.0000% ( +0.1%)
+
+largest value found anywhere: -0.000008% of the hook's value
+
+=== Same attack with phi = 0.3 (attacker owns 30% of the hook, others lose?) ===
+largest value found: -0.000023% of the hook's value (phi = 0.3)
+
+=== Deposit-side attack (push, deposit proportionally, unpush, withdraw): best P&L as % of the deposit ===
+largest value found anywhere: -0.000056% of the deposit

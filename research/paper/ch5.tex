@@ -1,0 +1,109 @@
+\chapter{How we measured}\label{ch:lab}
+
+Good conclusions need honest instruments. This chapter describes the replay lab, shows how each instrument was checked against the chain, and lists the instruments we had to throw away. The list of what was wrong is as important as the list of what is right: several of our early beliefs came from instruments that turned out to flatter the strategies.
+
+\section{The data}
+Everything is real Uniswap v4 mainnet history: the \code{Swap} and \code{ModifyLiquidity} events of the PoolManager, fetched from an archive endpoint (public endpoints serve only about a day of logs). Positions are replayed, not simulated: for each strategy we compute the fees and value it would have had, given the real swaps.
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}llllll@{}}\toprule
+Window & Label & Dates & ETH & BTC & Days\\\midrule
+bull & rising & 2025-04-30 to 2025-10-26 & 1{,}800 $\to$ 4{,}165 & up & 181\\
+gap & crash & 2025-10-27 to 2026-04-26 & 4{,}163 $\to$ 2{,}315 & down & 181\\
+main (``s5'') & falling & 2026-05-20 to 2026-11-16 & 2{,}132 $\to$ 1{,}821 & flat/down & 181\\\bottomrule
+\end{tabular}
+\caption{Three non-overlapping 181-day windows. The gap between the second and third is a hole in our data, not a market event.}
+\end{table}
+
+Pools: the 0.3\% volatile pools ETH/USDC, ETH/USDT, WBTC/USDC, WBTC/USDT, USDC/cbBTC, ETH/LINK, ETH/UNI, ETH/WBTC and ETH/DAI in all three windows (27 pool-windows), plus several 0.05\% and 0.01\% pools and two USDC/USDT stable pools in the main window.
+
+
+\input{figs/fig_lab}
+
+\section{Instrument 1: rebuilding exact liquidity}
+The \code{Swap} event reports the liquidity \emph{after} the swap. Our first replay used it as if it were the liquidity the swap faced. That is fine in aggregate for ETH/USDC (fee growth within 1--3\% of the chain) and catastrophic for dense pools: on stable USDC/USDT pools it overstated fee growth by 400$\times$ to 48{,}000$\times$, because a swap that sweeps a dense band and ends in thin liquidity hands the hypothetical position almost the whole fee. We discarded those results and rebuilt: replay every \code{ModifyLiquidity} event from pool creation to reconstruct per-tick liquidity, then walk each swap's price path across ticks, one constant-liquidity segment per row.
+
+\textbf{Validation against the chain.} Reconstructed swap input equals the actual input to within the fee itself on 99.99\% of swaps. The replay's fee growth against the on-chain \code{feeGrowthGlobal}: ETH/USDC 0.05\% $0.999/0.999$ (the old model: $1.031/1.017$); USDC/USDT 0.0007\% $0.999/1.000$; USDC/USDT 0.0008\% $0.950/0.984$. One pool, ETH/cbBTC 0.3\%, had a reconstruction ratio of 9.74 (every other pool 0.997) and was excluded: its history is wrong.
+
+\section{Instrument 2: the reference price}
+Truth is marked to Binance 1-second closes (ETHUSDT, BTCUSDT and cross rates; the slow USDT/USDC basis removed). One-minute references \emph{overstate} strategy returns by 1.5--16 points of APR, because interpolation hides intra-minute moves, so every truth number uses 1-second data. Block timestamps come from the RPC. Each strategy is a \$1M position; conversions pay the pool fee plus 1\,bp (ETH) or 0.1\,bp (stables) plus \$5 gas, executed at the worse of pool and reference price.
+
+\textbf{``Truth''} for a strategy is the continuous hedge: fees minus arbitrage losses with direction removed at every swap, marked to the reference. A strategy is a \textbf{winner} on a score when its annualised return on that score is positive and its ordinary daily $t$-statistic is at least 2 over the window (no autocorrelation correction). With 440 candidate runs and one-sided $t\ge2$ at about 2.3\% by chance, about 10 spurious winners are expected on any score. Keep that number in mind in Chapter~\ref{ch:reckoning}.
+
+\section{The strategy zoo}
+Twenty candidate configurations per pool-window, in seven families:
+\begin{itemize}\itemsep1pt
+\item \textbf{Static}: a fixed $\pm w$ range chosen once. No management.
+\item \textbf{Re-centre} ($\pm2\%$ up to $\pm50\%$): when the price leaves, close and reopen centred on the new price (pays a conversion).
+\item \textbf{Range-order re-ranging}: re-range by placing the new range on one side of the price, which needs no swap (a limit-order-like move).
+\item \textbf{Volatility-scaled width}: width follows recent volatility.
+\item \textbf{Protect / cex-protect}: withdraw when pool or Binance volatility spikes.
+\item \textbf{Trend-skewed}: shift the range with the trend.
+\end{itemize}
+Plus the full-range twin (the baseline). A tight range centred on a thin pool's price can claim 60--94\% of active liquidity at \$1M--\$10M; the replay ignores that our liquidity would change the path (it flatters narrow strategies in thin pools; the revenue floor, Chapter~\ref{ch:repairs}, screens most of them out).
+
+\section{Instrument 3: the judge}
+A hook has to compute the score on chain. We compared judges by \emph{rank agreement with truth} (Spearman, over the strategies in a pool) and by whether they recover truth's winners.
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}lccc@{}}\toprule
+Judge (12 volatile pools, 0.5\% stop) & Median rank agreement & Range & Checkpoints/day\\\midrule
+Daily endpoint score (rule B) & 0.75 & $-0.11$ to 0.99 & 1\\
+Hourly endpoint score & 0.93 & 0.24 to 0.99 & 24\\
+Oracle judge 1\% / 1\,h & n/a & 0.59 to 0.99 & 22\\
+Oracle judge 0.5\% / 6\,h & n/a & 0.38 to 1.00 & 19\\
+\textbf{Oracle judge 0.5\% / 1\,h} & \textbf{0.97} & 0.78 to 1.00 & 31\\
+Oracle judge 0.25\% / 1\,h & 0.99 & 0.93 to 1.00 & 59\\\bottomrule
+\end{tabular}
+\caption{Judges. Rank agreement in the pools where the daily judge failed (ETH/USDC 0.3\% 0.29, USDC/cbBTC 0.15, WBTC/USDC 0.07, ETH/LINK $-0.11$) rises to 0.84--0.92 at 0.5\% / 1\,h. (The 0.97 median pooled stable pools in; for volatile pools alone the figure is 0.80--0.94.)}
+\end{table}
+
+Three lessons. (i) The daily judge cannot see winners in 0.3\% pools: it scores every volatile-pool winner negative. (ii) A judge that marks at the \emph{pool's own} block-end price over-promotes by up to 190 APR points because stale gaps look like gains; use an external reference. (iii) The judge that works is the one that checkpoints when the \emph{reference feed itself} moves: no keeper picks the moment and the curator cannot choose it.
+
+\subsection{How good is the feed, and what does resolution cost?}
+
+\begin{figure}[!htb]\centering
+\hbars{100}{6.5}{{0.25\% and 1\,h (not on mainnet)/89/muted},{0.5\% and 1\,h (best on mainnet)/71/accent},{1\% and 1\,h (composite pairs)/51/amber},{0.5\% and 6\,h/50/warn}}
+\caption{Winners the judge finds, of 109 true winners over all pool-windows, by feed resolution. False alarms: 1, 0, 0, 0. The judge errs by omission, never by invention: the missed winners are the weaker ones, mostly judged positive but under $t=2$ (slower, not wrong).}
+\end{figure}
+
+Chainlink's registry (fetched 2026-11-18; thresholds change, recheck before building): ETH/USD, BTC/USD and ETH/BTC are 0.5\% / 1\,h; DAI/USD 0.25\% / 1\,h; USDC/USD and USDT/USD 0.25\% / 23--24\,h; UNI/USD 1\% / 1\,h; LINK/USD 0.5\% / 1\,h on one proxy and 1\% on two others; \textbf{cbBTC/USD is 2\% / 24\,h, too coarse (use BTC/USD)}. Every pool has a route: ETH/USDC, ETH/USDT and ETH/DAI use ETH/USD; WBTC and cbBTC pools use BTC/USD (peg risk of the wrapped asset is outside the feed); ETH/WBTC uses ETH/BTC; ETH/LINK and ETH/UNI compose two USD feeds, with effective resolution about 1\%. A pull-based report (Data Streams) might beat the push-feed limit; its gas is unmeasured.
+
+\section{Checkpoint economics}
+A checkpoint is expensive: about 658{,}000 gas with two sleeves, \$5.92 at 5 gwei and ETH at \$1{,}800. At 21--36 per day that is 1.5--5.4\% of the pool's fees. Two ideas control it:
+
+\textbf{Fee-budget gate.} Take the checkpoint only when the pool has accrued at least $F$ dollars of fees since the last one (a poker takes it after six hours regardless). Rank agreement stays at 0.91--0.99; winners found held or improved in five of six pools with winners; checkpoints per day fell 15--35\%. $F\approx\$59$ (gas about 10\% of the budget) never produced a false alarm; $F=\$118$ gave two; $F=\$296$ broke WBTC/USDT (1 of 8 found). We do not understand why accuracy rises: the gate moves checkpoints to swaps that follow real fee accrual, an observation and not a mechanism. A pool with low revenue (ETH/DAI, \$952/day of fees) cannot afford per-swap checkpoints and settles at the six-hour rate (2\% of fees).
+
+\textbf{Keeper-checked, not inline.} An inline checkpoint costs the swapper 658k extra gas, which aggregators route around. We tested a separate \code{poke()} taken $D$ seconds after each new round:
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}lccc@{}}\toprule
+Checkpoint & Winners found (of 47) & False alarms & Mean rank\\\midrule
+First swap after the round (inline) & 31 & 0 & 0.91\\
+Poke 60 s after & 46 & 4 & 0.94\\
+\textbf{Poke 300 s after} & \textbf{46} & \textbf{3} & \textbf{0.97}\\
+Poke 900 s after & 36 & 2 & 0.97\\\bottomrule
+\end{tabular}
+\end{table}
+
+A keeper within about five minutes is as accurate as inline and finds more. \textbf{We do not know why inline is worse.} We tested the obvious hypothesis (the first swap after a round is a rushed arbitrage trade, so the pool is farther from the reference): the pool is only 0.3--2.7\,bp farther at inline checkpoints than 60\,s later. That is far too small to explain 46 against 31. We keep \code{poke()} because it works, and say so.
+
+\section{Attacks on the instruments}
+\textbf{Snapshot manipulation.} Pushing the daily point mark 1\% in a curator's favour (greedy each day) turned a $-7.6$ APR re-centring strategy into $+21.5$ APR and its trust from $0.65\times$ to $4.4\times$. Holding the pool 1\% off for one block at median depth (\$7.3M) costs about \$220. A 1-hour pool TWAP costs about \$55{,}000 per push and keeps accuracy. \textbf{Rule: use the reference feed, or a median of the feed and a pool TWAP of at least 30 minutes. Never mark at pool spot.}
+
+\textbf{Wash trading.} A curator wash-trading through its own range pays fee $F$ and gets back its share $s$ of it. The direct performance fee pays whenever $s>1/(1+\text{fee rate})$, above 83\% at a 20\% fee. Measured, a $\$1$M $\pm2\%$ sleeve centred on the price has median active-liquidity share 60\% (p90 92\%) in ETH/USDC 0.05\%, and 28\% (p90 55\%) in the 0.3\% pool. Defences: score against the own-range control (same range, same fee growth per unit liquidity, which cancels wash inflation exactly) and cap a sleeve's active-liquidity share at about 50\%.
+
+\section{A log of what was wrong with our own instruments}
+\begin{longtable}{@{}p{4.1cm}p{9.4cm}@{}}\toprule
+Instrument & What was wrong, and the fix\\\midrule\endhead
+Post-swap liquidity & Overstated stable-pool fee growth 400--48{,}000$\times$. Rebuilt on exact per-tick liquidity.\\
+1-minute reference & Overstated returns by 1.5--16 APR points. Moved to 1-second.\\
+Per-bar hedge score & Showed re-centring $\pm2\%$ beating passive by $+50.6\%$ while depositors lost 29.2 points. Discarded; the hook's endpoint score tracks outcomes.\\
+Pool-native judge & Over-promoted by up to 190 APR points. Use the external reference.\\
+Clipped bet $s=\mathrm{clip}(x/b,-1,1)$ & Invalid for negatively skewed LP series (a re-centring loser with $-94\%$ APR reached 20$\times$ wealth). Replaced by the unclipped, floored rule.\\
+Early guarantee proof & Said ``$1/M+P(\text{gap})$''. Wrong: conditioning on no gap raises the mean (a pennies-and-disaster strategy was promoted 70\% against 5\%). The correct statement and its conditions are in Chapter~\ref{ch:stats}.\\
+Hook settle loop & Reset the incumbent's running score before candidates were compared with it, so candidates were never benchmarked against the incumbent. Fixed, with a test that fails without the fix.\\
+USDC/cbBTC crash run & One swap pushed the pool through an empty price range (price $6.5\times10^6$ for 8 blocks). Marking a hedge there gave an excess of $-31{,}416$. Four spike rows dropped; the hook's \code{MAX\_DEV} guard blocks actions in exactly that state.\\
+ETH/cbBTC 0.3\% & Liquidity reconstruction ratio 9.74; history wrong; excluded.\\
+Stop without epoch close & Stops fired during a pool excursion and lost 21\% in a day; the stop must obey the guard and close the epoch.\\\bottomrule
+\end{longtable}

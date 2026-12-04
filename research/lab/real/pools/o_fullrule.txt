@@ -1,0 +1,47 @@
+22 pool-windows above the revenue floor (100 swaps/day and $1000/day)
+
+pool           win      cand |   H   F   O  RF  RS | F and dual (raw >= -2% vs full)   F winners
+wbtcusdc3000   bull       20 |  10   0   0   0   0 |   0                                 
+wbtcusdc3000   gap        20 |   4   0   2   0   0 |   0                                 
+wbtcusdc3000   s5         20 |   8   0   0   0   0 |   0                                 
+wbtcusdt3000   bull       20 |   8   0   5   0   0 |   0                                 
+wbtcusdt3000   gap        20 |   4   0   3   0   0 |   0                                 
+wbtcusdt3000   s5         20 |   3   0   0   0   0 |   0                                 
+ethusdc3000    bull       20 |   0   0   0   0   0 |   0                                 
+ethusdc3000    gap        20 |   3   0   2   0   0 |   0                                 
+ethusdc3000    s5         20 |   1   0   0   0   0 |   0                                 
+ethusdt3000    bull       20 |   0   0   0   0   0 |   0                                 
+ethusdt3000    gap        20 |   0   0   0   0   0 |   0                                 
+ethusdt3000    s5         20 |   0   0   0   0   0 |   0                                 
+usdccbbtc3000  gap        20 |   0   0   0   0   0 |   0                                 
+usdccbbtc3000  s5         20 |  10   0   0   0   0 |   0                                 
+ethlink3000    bull       20 |   0   0   0   0   0 |   0                                 
+ethlink3000    gap        20 |  12   0   0   0   0 |   0                                 
+ethlink3000    s5         20 |   4   0   0   0   0 |   0                                 
+ethuni3000     bull       20 |   0   0   0   0   0 |   0                                 
+ethuni3000     gap        20 |   0   0   0   0   0 |   0                                 
+ethuni3000     s5         20 |   0   0   0   0   0 |   0                                 
+ethwbtc3000    bull       20 |   1   1   2   0   0 |   0                                 rorder 0.2
+ethwbtc3000    gap        20 |  13   0   5   1   0 |   0                                 
+total                    440 |  81   1  19   1   0 |   0
+
+full-rule winners (pool, window, strategy: F APR, t, raw vs full-range APR, raw vs static50 APR, stops):
+  ethwbtc3000    bull     rorder 0.2     F  +2.05 t  2.2 | raw vs full  -21.87 | raw vs static50  +26.41 | stops 9
+
+by family (median across pool-windows above the floor; APR points):
+family         n |       H       F       O |      RF      RS | vs full-range twin:  d fees   d pos  d cost   total
+static        88 |   -0.03   -4.73   -0.86 |  -10.15   -5.14 |                       +4.99  -15.00   -1.12  -11.02
+recentre     110 |   -6.64  -13.85   -5.31 |  -29.62  -18.64 |                      +19.67  -45.84   -7.32  -29.24
+vol           44 |  -25.14  -31.10  -21.88 |  -55.33  -45.24 |                      +27.85  -56.14  -21.72  -47.51
+rorder        66 |   -4.08  -11.19   -3.88 |  -27.30  -16.55 |                      +20.83  -42.39   -6.44  -24.83
+protect       44 |   -0.73   -0.73   -0.73 |   -0.50   -3.95 |                       -1.12   +0.98   -0.48   -0.45
+cexprotect    44 |   -0.94   -0.94   -0.94 |   -0.59   -3.74 |                       -1.57   +1.52   -0.54   -0.54
+trend         44 |  -10.50  -16.37   -9.24 |  -34.15  -24.89 |                      +24.79  -46.83  -12.04  -32.56
+
+persistence: candidates that win on a score in window A, their score in the next window B (same configuration)
+score  winners  still win  median B  share B>0 | median raw vs full in B  median raw vs static50 in B
+H           42   19 ( 45%)     +1.87        86% |      -6.99                 -13.98
+F            1    0 (  0%)     -2.14         0% |      +7.46                  +1.85
+O           14    1 (  7%)     -0.47        29% |      -1.77                  -9.01
+RF           0
+RS           0

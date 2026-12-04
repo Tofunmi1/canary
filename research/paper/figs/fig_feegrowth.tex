@@ -1,0 +1,18 @@
+\begin{figure}[!htb]\centering
+\begin{tikzpicture}[font=\small,x=1cm,y=1cm]
+\fill[palegray] (0,0) rectangle (3.2,0.9);
+\fill[paleblue] (3.2,0) rectangle (8.6,0.9);
+\fill[palegray] (8.6,0) rectangle (12,0.9);
+\draw[ink,thick] (0,0) -- (12,0);
+\draw[ink,thick] (3.2,-0.2) -- (3.2,1.1) node[above]{lower tick $a$};
+\draw[ink,thick] (8.6,-0.2) -- (8.6,1.1) node[above]{upper tick $b$};
+\node at (1.6,0.45) {below};
+\node at (5.9,0.45) {inside};
+\node at (10.3,0.45) {above};
+\draw[warn,very thick] (6.6,-0.35) -- (6.6,1.3);
+\node[warn,anchor=north] at (6.6,-0.4) {current price};
+\node[align=center,anchor=north] at (6,-1.4)
+ {$\underbrace{\text{feeGrowth}_{\text{inside}}}_{\text{what my range earned}}=\underbrace{\text{feeGrowth}_{\text{global}}}_{\text{all fees per unit liquidity}}-\underbrace{\text{below}}_{\text{counter at }a}-\underbrace{\text{above}}_{\text{counter at }b}$};
+\end{tikzpicture}
+\caption{How a position reads its fees without replaying any swap. The pool keeps one running total of fee per unit of liquidity, and each tick keeps a counter that records the part of that total accrued on the other side of it. Subtracting the two outer slices leaves the fees earned \emph{inside} the range. A full-range position is the special case where nothing is subtracted.}
+\end{figure}

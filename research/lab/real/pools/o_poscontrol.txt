@@ -1,0 +1,23 @@
+440 real noise series (mean removed); median daily sigma 0.183%, median min epoch -0.68%
+
+M=50, b=0.5%.  columns: promotion probability within the horizon, median day of promotion among promoted
+
+ true IR |         181 days |         365 days |  theory 2lnM*365/IR^2 (days)
+     0.0 |    5.3% /    55 d |    6.2% /    51 d |                          inf
+     0.5 |    6.3% /    43 d |    7.6% /    44 d |                        11423
+     1.0 |    8.7% /    41 d |    9.3% /    42 d |                         2856
+     2.0 |   14.0% /    38 d |   16.0% /    45 d |                          714
+     3.0 |   19.8% /    38 d |   24.3% /    45 d |                          317
+     5.0 |   34.8% /    39 d |   42.9% /    52 d |                          114
+    10.0 |   72.8% /    29 d |   79.3% /    32 d |                           29
+
+(the IR 0 row is the null on the same noise: the 1/M = 2.0% bound)
+
+Variant B: clipped score re-centred to mean zero (the guarantee's null H0), 181 days. daily sigma terciles: <= 0.12%, <= 0.23%
+group       | IR    0 | IR    1 | IR    3 | IR    5 | IR   10
+all         |   0.8%  60d |   6.9%  70d |  23.9%  60d |  54.2%  56d |  86.9%  30d
+low sigma   |   0.2% 137d |   1.1% 135d |   9.4% 119d |  26.6% 108d |  61.2%  79d
+mid sigma   |   1.4%  53d |   5.3%  70d |  26.2%  67d |  59.1%  58d |  99.6%  31d
+high sigma  |   0.8%  46d |  13.7%  62d |  39.0%  42d |  77.7%  38d | 100.0%  18d
+
+Kelly-optimal kappa* = IR/(sqrt(365) sigma) at IR 3 for the three sigma groups vs the hook's kappa = 200: 570, 86, 58

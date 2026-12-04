@@ -1,0 +1,125 @@
+swaps_wbtcusdc500_bull_exact.json: 155696 segments, 180 days, price 94419.9 -> 114538; reference at start 94462.5
+full-range twin itself: truth 0.20% APR hedged, pool-native 1.52%, rule B 0.09%
+
+excess over the full-range twin, APR (truth = marked to Binance 1s; pool = pool-native; ruleB = daily endpoint; two = two-speed)
+strategy         moves    truth     pool    ruleB      two | corr with truth per day:  pool  ruleB   two | stale gap
+static 0.1           6    -3.72    -1.67    -6.82    -8.60 |                          -0.40   0.24 -0.39 |      2.05
+static 0.2           2    -3.62     2.88     3.68    -2.32 |                          -0.45  -0.63 -0.41 |      6.50
+static 0.3           2    -2.50     4.11    -2.33    -0.70 |                           0.11   0.76  0.11 |      6.61
+static 0.5           2    -0.79     2.74     0.94     0.27 |                          -0.13  -0.53 -0.13 |      3.53
+recentre 0.02      219   -60.97   -13.22   -68.07   -51.89 |                           0.76   0.52  0.75 |     47.75
+recentre 0.05       79   -21.49     2.58   -31.16   -18.44 |                           0.60   0.34  0.58 |     24.07
+recentre 0.1        27    -9.69     5.00   -19.24   -10.39 |                           0.77   0.57  0.74 |     14.69
+recentre 0.2         3    -2.63     5.65    -3.29    -0.37 |                           0.47   0.06  0.46 |      8.28
+recentre 0.3         5    -1.32     4.10    -4.67    -2.66 |                           0.48   0.56  0.37 |      5.41
+vol 2              117   -28.84     1.12   -41.30   -27.48 |                           0.72   0.45  0.66 |     29.96
+vol 4               46   -15.18     1.54   -20.05   -14.94 |                           0.90   0.68  0.88 |     16.72
+rorder 0.05        150   -21.00     2.54   -30.97   -15.26 |                           0.47   0.27  0.42 |     23.54
+rorder 0.1          25    -8.41     6.58   -17.67    -8.80 |                           0.50   0.33  0.40 |     14.99
+rorder 0.2          39    -2.47     6.75    -4.97    -1.79 |                           0.46   0.24  0.40 |      9.22
+protect 1.5        393    -0.19    -1.02    -0.14    -0.56 |                          -0.86   0.66 -0.87 |     -0.84
+protect 2          299    -0.12    -0.90    -0.10    -0.49 |                          -0.87   0.62 -0.88 |     -0.78
+cexprotect 1.5     321    -0.13    -1.03    -0.31    -0.85 |                          -0.87   0.79 -0.88 |     -0.90
+cexprotect 2       231    -0.05    -0.85    -0.27    -0.76 |                          -0.90   0.82 -0.90 |     -0.80
+trend 0.05          77   -20.25     3.49   -26.02   -12.86 |                           0.47   0.20  0.41 |     23.74
+trend 0.1           27   -10.44     4.25   -19.99   -11.13 |                           0.85   0.66  0.84 |     14.69
+rank agreement with truth across strategies (Spearman): pool -0.04, ruleB 0.90, two 0.90
+strategies that beat the twin on truth: none
+worst rule-B excess per epoch (stops close the epoch): static 0.1 -2.31% (3 stops), static 0.2 -0.85% (1 stops), static 0.3 -1.21% (1 stops), static 0.5 -0.72% (1 stops), recentre 0.02 -1.15% (80 stops), recentre 0.05 -0.73% (36 stops), recentre 0.1 -0.81% (13 stops), recentre 0.2 -0.47% (1 stops), recentre 0.3 -0.49% (2 stops), vol 2 -0.95% (48 stops), vol 4 -1.38% (17 stops), rorder 0.05 -0.64% (35 stops), rorder 0.1 -0.73% (12 stops), rorder 0.2 -0.46% (2 stops), protect 1.5 -0.04% (0 stops), protect 2 -0.03% (0 stops), cexprotect 1.5 -0.03% (0 stops), cexprotect 2 -0.03% (0 stops), trend 0.05 -0.60% (35 stops), trend 0.1 -1.19% (13 stops)
+
+trust speed: mixture-of-bet-sizes wealth on truth excess (cap 20); days to reach the cap, final wealth
+strategy                    daily             tick           volume    clock mixture
+static 0.1            - W=   0.83      - W=   0.83      - W=   0.82      - W=   0.83
+static 0.2            - W=   0.84      - W=   0.84      - W=   0.83      - W=   0.83
+static 0.3            - W=   0.88      - W=   0.88      - W=   0.87      - W=   0.88
+static 0.5            - W=   0.96      - W=   0.96      - W=   0.96      - W=   0.96
+recentre 0.02         - W=   0.30      - W=   0.30      - W=   0.29      - W=   0.29
+recentre 0.05         - W=   0.50      - W=   0.50      - W=   0.48      - W=   0.49
+recentre 0.1          - W=   0.66      - W=   0.66      - W=   0.65      - W=   0.66
+recentre 0.2          - W=   0.87      - W=   0.88      - W=   0.87      - W=   0.87
+recentre 0.3          - W=   0.93      - W=   0.93      - W=   0.93      - W=   0.93
+vol 2                 - W=   0.44      - W=   0.44      - W=   0.43      - W=   0.44
+vol 4                 - W=   0.57      - W=   0.57      - W=   0.56      - W=   0.56
+rorder 0.05           - W=   0.51      - W=   0.51      - W=   0.49      - W=   0.50
+rorder 0.1            - W=   0.69      - W=   0.69      - W=   0.68      - W=   0.69
+rorder 0.2            - W=   0.88      - W=   0.88      - W=   0.87      - W=   0.88
+protect 1.5           - W=   0.99      - W=   0.99      - W=   0.99      - W=   0.99
+protect 2             - W=   0.99      - W=   0.99      - W=   0.99      - W=   0.99
+cexprotect 1.5        - W=   0.99      - W=   0.99      - W=   0.99      - W=   0.99
+cexprotect 2          - W=   1.00      - W=   1.00      - W=   1.00      - W=   1.00
+trend 0.05            - W=   0.51      - W=   0.51      - W=   0.50      - W=   0.51
+trend 0.1             - W=   0.65      - W=   0.65      - W=   0.63      - W=   0.64
+
+valid betting (no clip, bet sizes <= 50, cap on the combined weight) on rule-B excess per epoch
+strategy           W>=2  W>=20   final W  epochs
+static 0.1            -      -     0.647     183
+static 0.2            -      -     0.821     181
+static 0.3            -      -     0.839     181
+static 0.5            -      -     0.926     181
+recentre 0.02         -      -     0.268     260
+recentre 0.05         -      -     0.418     216
+recentre 0.1          -      -     0.549     193
+recentre 0.2          -      -     0.862     181
+recentre 0.3          -      -     0.842     182
+vol 2                 -      -     0.363     228
+vol 4                 -      -      0.53     197
+rorder 0.05           -      -     0.416     215
+rorder 0.1            -      -     0.561     192
+rorder 0.2            -      -     0.791     182
+protect 1.5           -      -     0.993     180
+protect 2             -      -     0.994     180
+cexprotect 1.5        -      -     0.983     180
+cexprotect 2          -      -     0.985     180
+trend 0.05            -      -     0.426     215
+trend 0.1             -      -     0.539     193
+
+rule B with 1h endpoints: rank agreement with truth 0.97 (daily 0.90)
+strategy         truth APR  t-stat  ruleB 1d  ruleB 1h  raw (unhedged)
+static 0.1           -3.72   -2.76     -6.82     -4.62          -15.49
+static 0.2           -3.62   -3.50      3.68     -1.88           -1.96
+static 0.3           -2.50   -1.64     -2.33     -5.90           -4.50
+static 0.5           -0.79   -1.24      0.94     -1.74           -3.76
+recentre 0.02       -60.97   -8.29    -68.07    -72.00          -76.21
+recentre 0.05       -21.49   -6.04    -31.16    -29.15          -34.80
+recentre 0.1         -9.69   -4.20    -19.24    -14.77          -10.68
+recentre 0.2         -2.63   -3.37     -3.29     -5.23           -2.22
+recentre 0.3         -1.32   -2.38     -4.67     -2.75           -9.00
+vol 2               -28.84   -6.90    -41.30    -40.28          -36.87
+vol 4               -15.18   -4.11    -20.05    -18.31          -44.65
+rorder 0.05         -21.00   -6.78    -30.97    -28.81          -41.64
+rorder 0.1           -8.41   -5.13    -17.67    -13.30           -7.26
+rorder 0.2           -2.47   -3.27     -4.97     -3.78           -5.80
+protect 1.5          -0.19   -1.22     -0.14      0.00           -0.22
+protect 2            -0.12   -0.78     -0.10      0.06           -0.17
+cexprotect 1.5       -0.13   -0.83     -0.31      0.07           -0.21
+cexprotect 2         -0.05   -0.36     -0.27      0.14           -0.17
+trend 0.05          -20.25   -6.57    -26.02    -26.01          -31.82
+trend 0.1           -10.44   -3.59    -19.99    -15.53          -11.43
+
+on-chain-feasible judges: marks from a Chainlink-style oracle, hedge resets at the first swap after each update
+  oracle: 0.5% deviation / 1h heartbeat -> 28.9 checkpoints/day; rank agreement with truth 0.98 (daily rule B 0.90)
+  oracle: 1% deviation / 1h heartbeat -> 24.6 checkpoints/day; rank agreement with truth 0.98 (daily rule B 0.90)
+  oracle: 0.25% deviation / 1h heartbeat -> 50.8 checkpoints/day; rank agreement with truth 0.98 (daily rule B 0.90)
+  oracle: 0.5% deviation / 6h heartbeat -> 12.8 checkpoints/day; rank agreement with truth 0.98 (daily rule B 0.90)
+
+strategy            truth      t | oracle judge      t | rule B 1d
+static 0.1          -3.72   -2.8 |        -3.38   -2.5 |     -6.82
+static 0.2          -3.62   -3.5 |        -2.73   -2.9 |      3.68
+static 0.3          -2.50   -1.6 |        -3.62   -1.9 |     -2.33
+static 0.5          -0.79   -1.2 |        -1.18   -2.1 |      0.94
+recentre 0.02      -60.97   -8.3 |       -62.44   -8.8 |    -68.07
+recentre 0.05      -21.49   -6.0 |       -25.14   -6.5 |    -31.16
+recentre 0.1        -9.69   -4.2 |       -12.86   -5.4 |    -19.24
+recentre 0.2        -2.63   -3.4 |        -3.24   -4.8 |     -3.29
+recentre 0.3        -1.32   -2.4 |        -1.99   -3.2 |     -4.67
+vol 2              -28.84   -6.9 |       -34.71   -7.1 |    -41.30
+vol 4              -15.18   -4.1 |       -17.80   -4.5 |    -20.05
+rorder 0.05        -21.00   -6.8 |       -25.19   -7.4 |    -30.97
+rorder 0.1          -8.41   -5.1 |       -11.73   -6.1 |    -17.67
+rorder 0.2          -2.47   -3.3 |        -3.18   -4.3 |     -4.97
+protect 1.5         -0.19   -1.2 |        -0.19   -1.7 |     -0.14
+protect 2           -0.12   -0.8 |        -0.13   -1.2 |     -0.10
+cexprotect 1.5      -0.13   -0.8 |        -0.07   -0.6 |     -0.31
+cexprotect 2        -0.05   -0.4 |        -0.02   -0.2 |     -0.27
+trend 0.05         -20.25   -6.6 |       -22.74   -6.5 |    -26.02
+trend 0.1          -10.44   -3.6 |       -13.61   -4.7 |    -19.99

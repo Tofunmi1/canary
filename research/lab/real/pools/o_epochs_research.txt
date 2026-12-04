@@ -1,0 +1,67 @@
+440 real noise series
+
+=== Part 1. Epoch = L days (aggregated from the real daily series), clip b=0.5% applied per epoch, 181 days ===
+
+null A (raw score re-centred)   promotion probability within 181 days / median day among promoted
+                                   | IR  0       | IR  1       | IR  3       | IR  5       | IR 10      
+L = 1 day(s)  (181 epochs)         |   4.9%   46d |   8.6%   40d |  18.4%   38d |  34.5%   39d |  71.3%   29d
+L = 2 day(s)  (90 epochs)          |   5.4%   56d |  10.7%   48d |  28.4%   50d |  48.9%   44d |  76.9%   28d
+L = 3 day(s)  (60 epochs)          |   6.2%   57d |  10.5%   51d |  26.9%   48d |  47.4%   45d |  76.0%   30d
+L = 7 day(s)  (25 epochs)          |   6.8%   63d |  12.6%   63d |  31.5%   56d |  52.2%   49d |  77.6%   35d
+
+null B (clipped score re-centred)   promotion probability within 181 days / median day among promoted
+                                   | IR  0       | IR  1       | IR  3       | IR  5       | IR 10      
+L = 1 day(s)  (181 epochs)         |   0.7%   60d |   5.1%   74d |  21.4%   59d |  45.1%   53d |  87.4%   32d
+L = 2 day(s)  (90 epochs)          |   1.2%   56d |   8.3%   60d |  35.5%   68d |  68.1%   56d |  88.8%   28d
+L = 3 day(s)  (60 epochs)          |   1.6%   54d |   6.8%   66d |  35.5%   69d |  71.0%   60d |  86.3%   30d
+L = 7 day(s)  (25 epochs)          |   1.5%   77d |   8.9%   98d |  51.0%   84d |  75.2%   63d |  85.9%   35d
+
+=== Part 2. Finer epochs: each day split into k steps (sensitivity, NOT measured), clip b=0.5% per step, 181 days ===
+
+null A, intraday noise rho = 0
+                                   | IR  0       | IR  1       | IR  3       | IR  5       | IR 10      
+k =  1 steps/day (181 epochs)      |   6.1%   50d |  10.6%   38d |  21.5%   36d |  36.6%   37d |  73.4%   30d
+k =  4 steps/day (724 epochs)      |  17.4%   57d |  33.1%   60d |  64.2%   54d |  77.5%   40d |  87.1%   22d
+k =  8 steps/day (1448 epochs)     |  25.6%   68d |  43.3%   65d |  70.5%   52d |  79.8%   37d |  88.1%   20d
+k = 30 steps/day (5430 epochs)     |  30.3%   68d |  48.5%   65d |  72.0%   49d |  81.0%   34d |  88.4%   20d
+
+null A, intraday noise rho = 1
+                                   | IR  0       | IR  1       | IR  3       | IR  5       | IR 10      
+k =  1 steps/day (181 epochs)      |   5.8%   48d |  10.0%   41d |  19.4%   40d |  35.4%   38d |  71.9%   29d
+k =  4 steps/day (724 epochs)      |   0.6%   48d |   2.1%   77d |  16.1%   87d |  48.2%   76d |  81.7%   32d
+k =  8 steps/day (1448 epochs)     |   0.5%   26d |   2.5%   76d |  17.3%   87d |  50.1%   76d |  83.9%   31d
+k = 30 steps/day (5430 epochs)     |   0.5%   48d |   1.9%   68d |  17.8%   92d |  50.9%   78d |  85.0%   31d
+
+null B, intraday noise rho = 0
+                                   | IR  0       | IR  1       | IR  3       | IR  5       | IR 10      
+k =  1 steps/day (181 epochs)      |   0.8%   45d |   5.1%   55d |  17.3%   45d |  42.8%   54d |  88.0%   32d
+k =  4 steps/day (724 epochs)      |   8.3%   51d |  24.4%   56d |  72.9%   65d |  81.0%   41d |  88.8%   22d
+k =  8 steps/day (1448 epochs)     |  14.0%   52d |  37.5%   70d |  74.1%   57d |  80.2%   38d |  88.1%   20d
+k = 30 steps/day (5430 epochs)     |  18.8%   53d |  52.4%   83d |  73.9%   53d |  79.8%   36d |  87.9%   20d
+
+null B, intraday noise rho = 1
+                                   | IR  0       | IR  1       | IR  3       | IR  5       | IR 10      
+k =  1 steps/day (181 epochs)      |   0.2%   46d |   4.3%   78d |  16.9%   48d |  43.7%   50d |  88.5%   31d
+k =  4 steps/day (724 epochs)      |   0.6%    8d |   0.9%   24d |   8.6%   65d |  54.4%   94d |  85.0%   32d
+k =  8 steps/day (1448 epochs)     |   0.4%   51d |   0.8%   42d |   7.8%   72d |  56.0%   96d |  86.7%   32d
+k = 30 steps/day (5430 epochs)     |   0.2%   11d |   0.8%   47d |   8.0%   67d |  55.0%   97d |  85.2%   32d
+
+=== Part 3. Promotion needs m consecutive epochs (days) with wealth at the cap, 181 days, daily epochs ===
+
+null A
+                                   | IR  0       | IR  1       | IR  3       | IR  5       | IR 10      
+streak m =  1 epochs at the cap    |   5.3%   51d |   8.3%   39d |  19.6%   41d |  34.8%   41d |  71.0%   29d
+streak m =  3 epochs at the cap    |   4.7%   58d |   7.2%   45d |  17.3%   45d |  30.9%   47d |  68.4%   36d
+streak m =  5 epochs at the cap    |   4.0%   61d |   6.5%   50d |  14.9%   50d |  26.6%   52d |  64.2%   43d
+streak m = 10 epochs at the cap    |   2.8%   72d |   5.0%   56d |  10.9%   55d |  19.6%   64d |  45.2%   60d
+streak m = 20 epochs at the cap    |   1.6%   86d |   3.0%   66d |   6.5%   60d |  10.8%   68d |  25.2%   75d
+
+null B
+                                   | IR  0       | IR  1       | IR  3       | IR  5       | IR 10      
+streak m =  1 epochs at the cap    |   0.6%   48d |   5.8%   70d |  20.6%   55d |  45.3%   53d |  86.9%   32d
+streak m =  3 epochs at the cap    |   0.4%   49d |   5.0%   78d |  19.0%   60d |  41.0%   58d |  86.2%   40d
+streak m =  5 epochs at the cap    |   0.3%   55d |   4.2%   84d |  16.5%   67d |  36.0%   64d |  83.8%   50d
+streak m = 10 epochs at the cap    |   0.0%   59d |   2.8%  101d |  12.7%   69d |  25.6%   70d |  65.1%   71d
+streak m = 20 epochs at the cap    |   0.0%   69d |   1.7%  119d |   7.8%   80d |  14.8%   76d |  35.9%   83d
+
+Done.

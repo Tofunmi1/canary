@@ -1,0 +1,54 @@
+\chapter{Formula sheet and glossary}
+
+\section{Formulas}
+\begin{align*}
+&\text{Constant product:} && xy=k=L^2,\quad P=y/x,\quad s=\sqrt P,\quad x=L/s,\quad y=Ls\\
+&\text{Concentrated position:} && x=L\bigl(\tfrac1s-\tfrac1{s_b}\bigr),\quad y=L(s-s_a),\quad s\in[s_a,s_b]\\
+&\text{Value at $R$:} && V_R=L\bigl[(\tfrac1s-\tfrac1{s_b})R+(s-s_a)\bigr],\ s=\mathrm{clip}(\sqrt R,s_a,s_b)\\
+&\text{Full-range value:} && 2L\sqrt P;\qquad \text{IL ratio}=2\sqrt\rho/(1+\rho)\\
+&\text{Tick:} && P=1.0001^{\text{tick}}\\
+&\text{Fees:} && \ell\,\Delta\mathrm{feeGrowthInside};\ \text{full range }\ell\,\Delta\mathrm{feeGrowthGlobal}\\
+&\text{LVR (full range):} && \approx\sigma^2/8\ \text{of pool value per year (unverified)}\\
+&\text{Delta:} && \delta=xR/\mathrm{NAV}\\
+&\text{Hedged return:} && h=\Delta\mathrm{NAV}/\mathrm{NAV}-\delta\,\Delta R/R\\
+&\text{Excess:} && x_t=h_{\mathrm{cand}}-\max(h_{\mathrm{inc}},h_{\mathrm{full}},h_{\mathrm{own}})\\
+&\text{Config.\ $+$ mgmt.:} && h_c-h_f=(h_{\mathrm{own}}-h_f)+(h_c-h_{\mathrm{own}})\\
+&\text{Wealth:} && W_t=\min\bigl(M,W_{t-1}(1+\kappa c_t\max(x_t,-b))\bigr),\ \kappa=1/b\\
+&\text{Weight:} && q_t=c_t\,w_0\,W_{t-1},\quad w=\min\bigl(w_0W,\ \mathrm{budget}/\mathrm{stress\ loss}\bigr)\\
+&\text{False promotion:} && \Pr(\sup W\ge M)\le1/M\ (\text{clipped null})\\
+&\text{Loss floor:} && \sum q_tx_t\ge-w_0/\kappa-\sum q_t\max(0,-x_t-b)\\
+&\text{Luck fee:} && \E[\mathrm{fee}]\le\varphi\,\tfrac{w_0\mathrm{NAV}}{\kappa}\ln M\\
+&\text{Time to promotion:} && \approx 2\ln M\cdot365/\mathrm{IR}_{yr}^2\ \text{days}\\
+&\text{Dynamic fee:} && \mathrm{clamp}(\alpha|m|,\mathrm{base},\mathrm{cap}),\ m=\tfrac{\mathrm{spot}}{\mathrm{feed}}-1\\
+&\text{Leak:} && \max(0,\mathrm{NAV}_R^{\mathrm{before}}-\mathrm{NAV}_R^{\mathrm{after}})
+\end{align*}
+
+\section{Glossary}
+\begin{longtable}{@{}p{3.3cm}p{10.2cm}@{}}\toprule
+Term & Meaning\\\midrule\endhead
+Adverse selection & what informed (arbitrage) flow takes from an LP; the cost side of LVR\\
+Bond & collateral a curator posts; pays for excess leak and clawed-back fees\\
+Checkpoint & re-marking every sleeve at the reference price\\
+Configuration & the value of a strategy's opening range; $h_{\mathrm{own}}-h_{\mathrm{full}}$\\
+Dual gate & promotion also needs raw excess over the full-range twin $\ge-2\%$ APR\\
+Epoch & one scoring period (a stop closes it early)\\
+Excess & hedged return minus the best control\\
+Frozen own entry & the candidate's opening position, never moved; the control that isolates management\\
+Full-range twin & a hypothetical full-range position; fees read from \code{feeGrowthGlobal}\\
+Hedged return & return with delta times price move removed\\
+In-kind exit & withdraw your share of the actual positions, needs no price\\
+Leak & value lost by an action at the reference price\\
+Leash & the end-of-unlock value check\\
+LVR & loss-versus-rebalancing, the LP's arbitrage cost\\
+Management & what moving a position added: $h_{\mathrm{cand}}-h_{\mathrm{own}}$\\
+Markout & an LP's gain or loss on a trade marked at the outside price\\
+Oracle judge & checkpoints triggered by a reference-feed round\\
+\code{poke()} & a keeper call that takes the checkpoint after a round, tipped from sleeve fees\\
+Revenue floor & about 100 swaps/day and \$1{,}000/day of fees; below it no judge is run\\
+Sleeve & one strategy's isolated, hook-owned liquidity\\
+Stress cap & weight limited so a price gap of size $G$ costs at most a budget\\
+Test martingale & the gambler's wealth process that gives the false-promotion bound\\
+Tick & a 0.01\% price step; positions start and end on ticks\\
+Twin & a passive benchmark read from the pool's fee counters\\
+Winner & annualised score $>0$ with daily $t\ge2$ over the window\\\bottomrule
+\end{longtable}

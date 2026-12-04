@@ -1,0 +1,137 @@
+\chapter{How a pool works, from nothing}\label{ch:pool}
+
+Everything in Canary rests on one question: \emph{what does a liquidity provider (LP) actually earn, compared with doing something simpler?} To answer it we need the machine itself. This chapter builds it in six steps. Each step uses only the one before.
+
+\section{A pool is two piles of tokens and one rule}
+A pool holds $x$ units of token~0 (say ETH) and $y$ units of token~1 (say USDC). The \emph{price} of token~0 in token~1 is
+\[
+P = \frac{y}{x}.
+\]
+Anyone may trade against the pool, but the pool only accepts trades that keep a quantity fixed:
+\[
+x\,y = k \qquad(\text{the constant-product rule}).
+\]
+If you add USDC to buy ETH, $y$ rises, so $x$ must fall to keep $xy=k$, and the price $y/x$ rises. The pool has no opinion about the ``true'' price. It just moves along the curve $xy=k$ as people trade.
+
+Why does the pool price track the outside market anyway? Because of \emph{arbitrageurs}. If the pool says ETH costs \$2{,}000 and an exchange says \$2{,}010, someone buys ETH from the pool and sells it on the exchange, pushing the pool price up until the gap closes. Remember this: it is the single most important fact for what follows. \textbf{Arbitrage keeps the pool honest, and the LP is the counterparty who pays for it.}
+
+\begin{keyidea}{A first number}
+Take $x=100$ ETH and $y=200{,}000$ USDC, so $P=2{,}000$ and $k=2\times10^{7}$. If the outside price doubles to \$4{,}000, arbitrage trades until $y/x=4{,}000$ while $xy$ stays $2\times10^7$. That gives $x=\sqrt{k/4000}\approx70.71$ ETH and $y=\sqrt{k\cdot4000}\approx282{,}843$ USDC. The pool is now worth $70.71\times4000+282{,}843=\$565{,}685$. Had the LP just held its original 100 ETH and 200{,}000 USDC, it would have \$600{,}000. The LP is down 5.7\% against holding. That gap is \emph{impermanent loss}, and Chapter~\ref{ch:econ} explains who it went to.
+\end{keyidea}
+
+
+\input{figs/fig_curve}
+
+\begin{keyidea}{In plain words}
+A pool does not match buyers with sellers. It holds two piles and one rule: the product of the piles must not shrink. Whoever wants ETH adds USDC and takes ETH out, and the rule decides how much. The more they take, the dearer each next unit gets, because the pile they are draining is smaller. The price is nothing but the ratio of the piles.
+\end{keyidea}
+
+\section{Liquidity, and why the square root of price is the right variable}
+Define the \emph{liquidity} $L=\sqrt{k}$. Write $s=\sqrt{P}$. Then
+\[
+x=\frac{L}{s},\qquad y=L\,s.
+\]
+Look at what this does. The USDC the pool receives when the price moves from $s_0$ to $s_1$ is $L(s_1-s_0)$, \emph{linear} in $s$. The ETH it gives up is $L(1/s_0-1/s_1)$, linear in $1/s$. Uniswap tracks $\sqrt{P}$ (``sqrtPrice'') for exactly this reason: both token flows become simple differences.
+
+\begin{checkyourself}
+With $L=4{,}472$ and $P=2{,}000$, how much USDC does the pool gain when the price moves up to $P=2{,}200$?
+\end{checkyourself}
+\begin{aside}{Answer}
+$s_0=\sqrt{2000}=44.721$, $s_1=\sqrt{2200}=46.904$, so $\Delta y=L(s_1-s_0)=4472\times2.183\approx\$9{,}763$.
+\end{aside}
+
+\section{Concentrated liquidity: the v3 idea}
+A full-range position spreads liquidity over every price from $0$ to $\infty$. Almost all of it sits at prices that will never occur. Uniswap v3 lets an LP say: \emph{use my money only while the price is between $P_a$ and $P_b$}. Write $s_a=\sqrt{P_a}$ and $s_b=\sqrt{P_b}$. Inside the range the position holds
+\[
+x=L\Bigl(\frac1s-\frac1{s_b}\Bigr),\qquad y=L\,(s-s_a),
+\]
+the same $L/s$ and $Ls$ as before, with the unreachable parts subtracted. At the bottom of the range ($s=s_a$) the position is all token~0; at the top ($s=s_b$) it is all token~1. Outside the range it is entirely one token and earns no fees.
+
+\subsection{Value of a position at a reference price}
+Let $R$ be an outside reference price (for example an oracle). Define $s=\mathrm{clip}(\sqrt R,s_a,s_b)$, i.e.\ $\sqrt R$ forced into the range. The position's value in token~1 at price $R$ is
+\begin{equation}\label{eq:VR}
+V_R \;=\; L\Bigl[\Bigl(\tfrac1s-\tfrac1{s_b}\Bigr)R+(s-s_a)\Bigr].
+\end{equation}
+This is Canary's workhorse formula. It values holdings at \emph{R}, not at the pool's own price, so a manipulated pool price cannot inflate it. It has three regimes: below the range the position is all token~0 and worth $L(1/s_a-1/s_b)R$; inside it follows (\ref{eq:VR}) with $s=\sqrt R$; above the range it is all token~1 and worth $L(s_b-s_a)$.
+
+\begin{caution}{A bug we caught by hand}
+The first version of this formula was $L(2s-s_a-s^2/s_b)$. It is right inside and above the range but overvalues a position \emph{below} range (4.96 against the correct 3.67 at $R=2000$ for a 2{,}700--3{,}300 range). Every early check had the price in range, so none caught it. We found it by hand-checking in Python, and the Solidity tests only ever covered the corrected form.
+\end{caution}
+
+\subsection{Capital efficiency, with numbers}
+Put \$1{,}000{,}000 into a range of $\pm10\%$ around $P=2{,}000$ (so $P_a=1{,}800$, $P_b=2{,}200$). Per unit of $L$ the position is worth $4.376$ USDC, whereas a full-range unit is worth $2s=89.44$. So \$1M buys $L\approx228{,}510$ in the narrow range against $L\approx11{,}180$ full range: \textbf{20.4 times the liquidity} at today's price. The narrow position earns about 20 times the fees per swap while the price stays inside. Its price: it is wiped into one token the moment the price leaves.
+
+\begin{figure}[!htb]\centering
+\begin{tikzpicture}[x=0.0058cm,y=6.2cm,declare function={
+ ss(\r)=max(42.4264,min(46.9042,sqrt(\r)));
+ Vc(\r)=((1/ss(\r)-1/46.9042)*\r+(ss(\r)-42.4264))/4.37617;
+ Vf(\r)=2*sqrt(\r)/89.4427;
+ Vh(\r)=0.5+0.5*\r/2000;}]
+ \draw[muted!50,very thin] (0,0) rectangle (1800,0.78);
+ \foreach \r in {1200,1600,2000,2400,2800}{\draw[muted!50,very thin](\r-1200,0)--(\r-1200,0.78);\node[below,font=\scriptsize]at(\r-1200,0){\r};}
+ \foreach \v/\t in {0.6/0.60,0.8/0.80,1.0/1.00,1.2/1.20}{\draw[muted!50,very thin](0,\v-0.55)--(1800,\v-0.55);\node[left,font=\scriptsize]at(0,\v-0.55){\t};}
+ \draw[muted,dashed](800,0)--(800,0.78);
+ \draw[thick,muted,domain=1200:3000,samples=120,smooth] plot ({\x-1200},{Vh(\x)-0.55});
+ \draw[thick,accent,domain=1200:3000,samples=120,smooth] plot ({\x-1200},{Vf(\x)-0.55});
+ \draw[very thick,warn,domain=1200:3000,samples=260] plot ({\x-1200},{Vc(\x)-0.55});
+ \node[font=\scriptsize,muted,anchor=south] at (1500,{Vh(2700)-0.55+0.025}) {hold 50/50};
+ \node[font=\scriptsize,accent,anchor=north] at (1500,{Vf(2700)-0.55-0.025}) {full range};
+ \node[font=\scriptsize,warn,anchor=west] at (1000,0.33) {$\pm10\%$ range};
+ \node[font=\scriptsize,anchor=south] at (900,0.79) {start};
+ \node[font=\small,below=12pt] at (900,0) {outside price $R$ (USDC per ETH)};
+ \node[font=\small,rotate=90] at (-200,0.39) {value / value at start};
+\end{tikzpicture}
+\caption{Position value as the outside price moves, each normalised to 1 at $R=2000$ (equation~\ref{eq:VR}). Holding half-and-half is a straight line. Full range sags below it (impermanent loss). The narrow range is worth far more per unit of liquidity while inside $[1800,2200]$ but has a hard kink at both ends: below range it keeps falling with the price (all ETH), above it stops participating (all USDC).}
+\end{figure}
+
+\subsection{Ticks}
+\begin{keyidea}{In plain words}
+Think of the price axis as a ruler cut into thin slices. Every LP says ``my money works only between slice $a$ and slice $b$''. At any price, the pool trades with the money of everyone whose range covers that price. Cross a boundary, and some LP's money switches on or off.
+\end{keyidea}
+
+\input{figs/fig_ticks}
+
+Uniswap cannot store a price per position, so it quantises price into \emph{ticks}: price $=1.0001^{\text{tick}}$, so each tick is a 0.01\% step. Ranges start and end on ticks (multiples of a pool-specific \emph{tick spacing}). The pool stores, per tick, how much liquidity is added or removed when the price crosses it. The \emph{active liquidity} $L_{\text{active}}$ at any moment is the sum of the liquidity of every position whose range contains the current price. When a swap crosses a tick, $L_{\text{active}}$ jumps. A single large swap is therefore a path across several constant-$L$ segments, not one constant-$L$ trade. Our replays rebuild this exactly, and that detail turned out to matter enormously (Chapter~\ref{ch:lab}).
+
+\section{Where fees come from, and how a position reads them}
+Each swap pays a fee $f$ on its input, split pro rata among the positions that were in range. The pool keeps a counter, \textbf{feeGrowthGlobal}, that rises by $\text{fee}/L_{\text{active}}$ at each swap step: fee earned per unit of liquidity. A position that held liquidity $\ell$ for a while has earned
+\[
+\ell\times\bigl(\text{feeGrowthInside}_{\text{now}}-\text{feeGrowthInside}_{\text{at start}}\bigr),
+\]
+where \emph{feeGrowthInside} is feeGrowthGlobal minus what accrued below the lower tick and above the upper tick. The pool keeps an ``outside'' counter on each tick that flips when the price crosses it, so reading a position's fees costs a couple of lookups however many swaps happened.
+
+
+\input{figs/fig_feegrowth}
+
+\begin{keyidea}{In plain words}
+The pool never loops over positions. It keeps a single running total, ``fees earned per unit of liquidity, ever'', and each tick notes how much of that total happened on the far side of it. Your fees are your liquidity times the part of the total that happened inside your range.
+\end{keyidea}
+
+Two benchmarks fall out immediately, and Canary is built on them:
+\begin{itemize}\itemsep1pt
+\item \textbf{Full-range twin.} A full-range position of liquidity $\ell$ has earned $\ell\,\Delta\text{feeGrowthGlobal}$, since it is always in range.
+\item \textbf{Range twin.} A static position at some chosen range has earned $\ell\,\Delta\text{feeGrowthInside}$ for those ticks. The ticks must be \emph{initialised}: a 1-wei probe deposit does that. Without it, ``inside'' growth reads as zero.
+\end{itemize}
+These are \emph{hypothetical} positions. The hook never needs to hold them: it only reads two counters from the pool. We verified both identities against the real v4 PoolManager contract on a mainnet fork: the twin fees equal $\ell\times\Delta$growth to within 1 wei across 512 fuzz runs of 14 swaps each crossing initialised ticks, and 40 of 40 small mainnet swaps matched to within 2 base units.
+
+\begin{aside}{Protocol fees are on}
+On mainnet the ETH/USDC 0.05\% pool charges an extra protocol fee of 125 pips each way (0.0125\%), so a trader pays about 0.0625\% while LPs still receive the 0.05\% LP fee. LP fee-growth accounting is unaffected, but any estimate of a trader's cost should include it.
+\end{aside}
+
+\section{Uniswap v4: why a hook can own liquidity}
+Version 4 changes the plumbing, not the maths of the sections above:
+\begin{itemize}\itemsep1pt
+\item \textbf{One PoolManager} holds every pool. There is no separate contract per pool.
+\item \textbf{Flash accounting.} You \code{unlock} the manager, do any number of actions, and it records net token \emph{deltas}. Only the final balance must settle. That is what lets a hook ``do anything, then verify the net result at the end of one unlock''.
+\item \textbf{Hooks.} A pool may name a hook contract that the manager calls at fixed points (before and after swaps, before and after liquidity changes, and so on). A hook can own positions, read pool state, and veto or alter behaviour.
+\item \textbf{Dynamic fees.} A pool created with the dynamic-fee flag lets the hook set the swap fee per swap. The flag is fixed at creation, the fee value is not. A dynamic pool charges zero until a fee is set, so a hook must set a base fee at initialisation.
+\item \textbf{Transient storage.} Values that live only for the transaction, handy for passing data between \code{beforeSwap} and \code{afterSwap} cheaply.
+\end{itemize}
+Canary is a hook that owns the liquidity of every sleeve, so promoting a strategy never requires moving tokens: the hook simply changes whose signature controls a sleeve.
+
+\begin{checkyourself}
+Why must a Canary-created pool use the dynamic-fee flag from day one, even if the fee policy ships later?
+\end{checkyourself}
+\begin{aside}{Answer}
+Because the flag cannot be added to an existing pool; only the fee \emph{value} can change. Skipping the flag now would forever rule out the fee policy for that pool.
+\end{aside}

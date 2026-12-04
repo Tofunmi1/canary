@@ -1,0 +1,118 @@
+\chapter{Earning capital: the statistics, from scratch}\label{ch:stats}
+
+Canary gives a candidate more capital only as evidence accumulates that it beats its controls. This chapter explains \emph{why that is safe}: why a no-skill strategy almost never gets promoted, and what the worst a candidate can cost is. It also states, with proofs, exactly where our first version of the rule was wrong and how it was repaired. Nothing here needs more than conditional expectation.
+
+\section{The idea: a gambler betting against ``no skill''}
+Suppose a candidate has no skill. Then, whatever happened before, its next excess score $x_t$ has expected value zero or below. Now imagine a gambler who, before each epoch, wagers a fraction of their wealth that the next score will be positive, at fair odds. Against a no-skill strategy the gambler cannot, on average, get rich. If the gambler \emph{does} get very rich (say, 50 times their stake) that is strong evidence against ``no skill''. This is a \textbf{test martingale}, standard in game-theoretic statistics (Shafer and Vovk; the e-process literature; unverified here as to exact citations). Canary reads the gambler's wealth $W$ as the strategy's trust and the pool's weight as proportional to it.
+
+\section{Setup}
+Let $\mathcal F_t$ be everything observable at the end of epoch $t$. Epoch $t$ produces an excess score $x_t$ (the candidate's hedged return minus the best of its controls, per unit of its own NAV), known at the end of the epoch. Write
+\[
+\tilde x_t=\max(x_t,-b),\qquad \kappa=\frac1b,
+\]
+and let $c_t\in[0,1]$ be the fraction of the sleeve's allowance actually executed in epoch $t$, fixed \emph{before} the epoch (so $c_t$ is $\mathcal F_{t-1}$-measurable). The wealth rule is (\ref{eq:wealth}):
+\[
+W_t=\min\bigl(M,\ W_{t-1}(1+\kappa c_t\tilde x_t)\bigr),\quad W_0=1.
+\]
+\textbf{Null hypothesis $H_0$ (no edge):} $\ \E[\tilde x_t\mid\mathcal F_{t-1}]\le0$ for all $t$. This is an assumption about the world, not a theorem. Chapter~\ref{ch:repairs} tests it empirically.
+
+\begin{aside}{A subtle point about the clip}
+Since $\kappa=1/b$, the factor $1+\kappa\tilde x_t$ is already $0$ whenever $x_t\le-b$: a loss of $b$ or more wipes the wealth out whether or not you clip. So with $c_t=1$ the clip does \emph{not change the wealth path}. What it changes is the \emph{null hypothesis we can prove something about}: the guarantee below is about $\tilde x$ having non-positive mean, not $x$. Round~4 showed that the distinction decides whether the guarantee holds on real data.
+\end{aside}
+
+
+\input{figs/fig_paths}
+
+\section{The guarantee against false promotion}
+\begin{claim}[False promotion, Ville]\label{cl:ville}
+Under $H_0$, for every way a curator might behave, $\Pr(\exists t:\ W_t=M)\le 1/M$.
+\end{claim}
+\begin{proof}
+First, the factor $1+\kappa c_t\tilde x_t\ge1-c_t\ge0$, so $W_t\ge0$. Second, using $\kappa c_t\ge 0$ and $H_0$,
+\[
+\E\bigl[W_{t-1}(1+\kappa c_t\tilde x_t)\mid\mathcal F_{t-1}\bigr]=W_{t-1}\bigl(1+\kappa c_t\,\E[\tilde x_t\mid\mathcal F_{t-1}]\bigr)\le W_{t-1}.
+\]
+Taking $\min(M,\cdot)$ is a concave function, so by Jensen $\E[W_t\mid\mathcal F_{t-1}]\le\min(M,\E[\ldots])\le\min(M,W_{t-1})=W_{t-1}$ (the last step because $W_{t-1}\le M$). Hence $W$ is a nonnegative supermartingale with $W_0=1$. Let $\tau$ be the first $t$ with $W_t=M$. Optional stopping at $\tau\wedge T$ gives $1\ge\E[W_{\tau\wedge T}]\ge M\Pr(\tau\le T)$. Let $T\to\infty$. \qedhere
+\end{proof}
+With $M=50$ that is at most 2\% for one no-skill candidate, \emph{regardless} of how it adapts its behaviour to past results. With $n$ candidates run together, the expected number of false promotions is at most $n/M$.
+
+\begin{checkyourself}
+You run 5 candidates in each of 6 pools for half a year at $M=50$. What is the bound on the expected number of false promotions? What did we \emph{measure}?
+\end{checkyourself}
+\begin{aside}{Answer}
+Bound: $30/50=0.6$. Measured on real series with the repaired rule: about 0.2 across the whole set (per-candidate rate about 0.7--0.9\%).
+\end{aside}
+
+\subsection{The counterexample that forced the clip}
+A tempting, wrong version tests $x$ itself, not $\tilde x$. Take the LP profile: many small positive days and a rare large loss. Formally, $x=+\varepsilon$ with probability $1-p$ and $x=-\ell$ with probability $p$, mean zero ($(1-p)\varepsilon=p\ell$), with $\kappa\ell>1$. Under the floored rule the factor after a loss is $0$, so
+\[
+\E[\text{factor}]=(1-p)(1+\kappa\varepsilon)+p\cdot 0=1+p(\kappa\ell-1)>1.
+\]
+Wealth \emph{grows} in expectation for a zero-mean strategy: precisely the shape of ``collect pennies, occasionally lose big'' that fee-earning LPs have. No positive multiplicative evidence factor exists for a score that is unbounded below, so the protocol must \emph{enforce} the lower bound. We do that by testing the clipped score $\tilde x$, and by treating the overshoot $\max(0,-x-b)$ as a capital loss to be bounded by the stress cap and the post-promotion limits, not by the evidence.
+
+\begin{caution}{The price of the clip, stated plainly}
+A strategy that \emph{sells gap risk} (earns small amounts and takes occasional jumps larger than $b$) has a clipped mean above its true mean. It can pass the test even though its real mean is negative. The guarantee covers false promotion of strategies whose \emph{clipped} score has non-positive mean, nothing more. The size of the overshoot is bounded by weight, not by statistics.
+\end{caution}
+
+\section{Wealth \emph{is} the vault's money, and the loss floor}
+The wealth rule is not an abstract score; it is a bookkeeping identity for real money. With the uncapped rule, $W_t-W_{t-1}=\kappa c_tW_{t-1}\tilde x_t$. Sum over epochs:
+\[
+\sum_{t\le T}c_tW_{t-1}\tilde x_t=\frac{W_T-1}{\kappa}.
+\]
+Let $q_t=c_t\,w_0\,W_{t-1}$ be the sleeve's weight (a fraction of pool NAV) in epoch $t$. The \emph{scored} gain, as a fraction of NAV, is $\sum q_t\tilde x_t=\dfrac{w_0}{\kappa}(W_T-1)$. Since $W_T\ge0$, this is at least $-w_0/\kappa$. Converting back to the real return $x_t=\tilde x_t-\max(0,-x_t-b)$:
+\begin{claim}[Loss floor]\label{cl:floor}
+The sleeve's lifetime real P\&L, as a fraction of pool NAV, satisfies
+\[
+\sum_t q_t\,x_t\ \ge\ -\frac{w_0}{\kappa}-\sum_t q_t\max(0,-x_t-b).
+\]
+The cap $M$ only lowers $W$ and keeps the inequality.
+\end{claim}
+With $w_0=1\%$ and $\kappa=200$ the first term is $0.005\%$ of NAV, i.e.\ \textbf{0.5 basis points}: the most a candidate can lose on evidence-visible epochs over its whole life. The second term is the loss from epochs worse than $-b$, which carries no evidence and is bounded separately.
+
+\subsection{The allocation counterexample, and the coupling that fixes it}
+An outside review found that the first version of the rule credited evidence for the whole epoch while only a fraction of the allowance was exposed. Concretely, with $w_0=1\%$, $\kappa=200$ and scores $+0.5\%$ then $-0.5\%$, investing $0.1\%$ in the first epoch and $2\%$ in the second leaves a scored P\&L of $-0.95\bp$, below the $-0.5\bp$ floor. The fix is to make the \emph{credit} proportional to the \emph{exposure}: the same $c_t$ that sets the weight multiplies the update, as in (\ref{eq:wealth}). With it, the identity above holds exactly and the floor is restored. We checked it on 20{,}000 random heavy-tailed paths with random caps: zero violations; and the review's example gives exactly $-0.500\bp$. The false-crossing probability under a null with arbitrary caps was $0.0054$ against a $0.02$ bound ($M=50$, 40{,}000 paths). Cost: evidence accumulates more slowly while the cap binds.
+
+\section{A bound on what luck can be paid}
+The curator's high-water-mark fee on scored gain is $\varphi\cdot\max(0,\sup_t G_t)$ where $G_t=\frac{w_0\mathrm{NAV}}{\kappa}(W_t-1)$. Under $H_0$, $\Pr(\sup W\ge y)\le1/y$ for every $y\ge1$ (the same argument as Claim~\ref{cl:ville} with threshold $y$), so
+\[
+\E[\min(\sup W,M)-1]=\int_1^{M}\Pr(\sup W\ge y)\,dy\le\ln M.
+\]
+\begin{claim}[Luck-fee bound]
+For a no-edge curator, $\E[\text{fee before promotion}]\le\varphi\,\dfrac{w_0\,\mathrm{NAV}}{\kappa}\,\ln M$.
+\end{claim}
+At $M=50$, $\ln M=3.9$; with $w_0\mathrm{NAV}/\kappa=\$50$ per \$1M of NAV the expected fee to a no-skill candidate is at most $3.9\times50\varphi$ dollars: pocket change by construction.
+
+\section{The speed limit: why trust is slow}
+Safety against luck costs time. If a candidate has real mean $\mu$ and standard deviation $\sigma$ per epoch, the best bet fraction is $\kappa^*=\mu/\sigma^2$ (Kelly), giving a log-growth rate $g=\mu^2/(2\sigma^2)$ per epoch. The time to multiply wealth by $M$ is about $\ln M/g=2\ln M\,\sigma^2/\mu^2$. For daily epochs with annual information ratio (IR) $\mathrm{IR}_{yr}$ the number of days is
+\[
+\text{days to reach }M\ \approx\ \frac{2\,\ln M\cdot365}{\mathrm{IR}_{yr}^{2}}.
+\]
+
+\begin{table}[!htb]\centering
+\begin{tabular}{@{}rrr@{}}\toprule
+Annual IR & Days to $M=20$ & Days to $M=50$\\\midrule
+1 & 2{,}187 (6 yr) & 2{,}856 (7.8 yr)\\
+2 & 547 & 714\\
+3 & 243 & 317\\
+5 & 87 & 114\\
+10 & 22 & 29\\\bottomrule
+\end{tabular}
+\caption{Calendar time to promotion for a strategy with a genuine annual information ratio, at the best bet size (theory). In simulation the median time was 16 to 25\% \emph{faster} than the Kelly estimate (for example 1{,}805 epochs against 2{,}397 at a per-epoch IR of 0.05). A mixture of bet sizes costs about 73\% more.}
+\end{table}
+
+
+\input{figs/fig_kelly}
+
+This is the standard sequential-testing limit, not a flaw in Canary. The consequence for the pitch is unavoidable: \textbf{any rule that keeps false promotion under a few percent needs months to years to certify a strategy of IR 1 to 3.} Canary caps risk quickly; it certifies slowly. Losers, by contrast, lose capital in days: a re-centring strategy that bleeds halves its wealth within about five days.
+
+\begin{caution}{What the numbers above are not}
+These are theory and a handful of simulations on stylised series. The real replay's median time to $M=50$ was 146 days for the true winners that got there at all, and only 31 of 125 true winners reached $M=50$ within 181 days. Promotion is a half-year to year process at these settings, and the set of strategies it can ever promote is small.
+\end{caution}
+
+\section{What the proofs do and do not cover}
+\begin{itemize}\itemsep2pt
+\item \textbf{Covered:} for any strategy whose clipped excess has non-positive conditional mean, the probability it is ever promoted is at most $1/M$, for any adaptive behaviour, and its evidence-visible lifetime loss is at most $0.5\bp$ at our defaults.
+\item \textbf{Not covered:} $H_0$ itself (that a no-skill strategy really has non-positive clipped excess on real pools). Dynamic effects, fee richness, oracle error and \emph{momentum in the excess} can break it. An AR(1) momentum series gave 14.8--20.4\% promotion at $M=20$ in a test, but there the expected scored gain was strongly positive, so the failure is economically benign.
+\item \textbf{Not covered:} tail risk. A gap loss beyond $b$ is real capital with no evidence attached. The stress cap, the stop and the weight limit it; the test does not.
+\item \textbf{Not covered:} anything on chain. Fixed-point effects, gas, oracle lag and lazy accrual are separate (Chapter~\ref{ch:lab}).
+\end{itemize}

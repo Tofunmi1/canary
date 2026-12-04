@@ -1,0 +1,15 @@
+\begin{figure}[!htb]\centering
+\begin{tikzpicture}[font=\small,x=1cm,y=1cm]
+\draw[->,muted] (0,0) -- (0,4.6) node[above]{hedged return};
+\draw[ink,thick] (0.2,0.6) -- (10.2,0.6);
+\draw[ink,thick] (0.2,2.4) -- (10.2,2.4);
+\draw[ink,thick] (0.2,3.7) -- (10.2,3.7);
+\node[anchor=west] at (10.3,0.6) {full-range twin};
+\node[anchor=west] at (10.3,2.4) {frozen own entry};
+\node[anchor=west] at (10.3,3.7) {candidate};
+\draw[accent,<->,very thick] (3,0.6) -- (3,2.4) node[midway,right,align=left]{configuration\\\footnotesize the opening range};
+\draw[warn,<->,very thick] (7,2.4) -- (7,3.7) node[midway,right,align=left]{management\\\footnotesize what moving it added};
+\draw[muted,<->] (1,0.6) -- (1,3.7) node[midway,left]{\footnotesize old score H};
+\end{tikzpicture}
+\caption{The identity that decided Round 4: the old score is the sum of two gaps. Our hedged ``winners'' lived almost entirely in the lower gap. The upper gap, which is the part a curator earns by actually managing, was $0.00$ at the median.}
+\end{figure}

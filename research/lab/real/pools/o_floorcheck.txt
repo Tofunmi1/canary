@@ -1,0 +1,5 @@
+(1) coupled rule, 20000 heavy-tailed paths with random caps: floor violated in 0 paths; smallest slack -1.735e-18
+    paths with every epoch loss <= b: violated in 0; worst scored P&L -5.000e-05 vs floor -5.000e-05
+(3) two-epoch example, uncoupled: scored P&L -0.950 bp (floor -0.500 bp)
+(3) two-epoch example, coupled: scored P&L -0.500 bp (floor -0.500 bp)
+(2) mean<=0 clipped null, 40000 paths of 181 epochs, caps arbitrary: P(W reaches M=50) = 0.00540  (bound 1/M = 0.020)

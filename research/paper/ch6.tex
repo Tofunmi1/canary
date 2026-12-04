@@ -1,0 +1,99 @@
+\chapter{What we first found: where the winners were}\label{ch:winners}
+
+This chapter reports the picture after Rounds 1 to 3. Read it as ``what the \emph{old} score H found'': a candidate counted as a winner if its hedged excess over the \emph{full-range twin} was positive with $t\ge2$. Chapter~\ref{ch:reckoning} then asks what those winners were really winning, and the answer changes how every table below should be read. The numbers stay valid as measurements of what they measure.
+
+\section{The first real-data result: nothing beat passive}
+The first real replay (ETH/USDC, 180 days to 2026-11-17; ETH 2{,}129 to 1{,}817; full-range twin $-6.5\%$) asked a plain question: over the whole period, what did each strategy actually earn relative to the passive twin?
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}lr@{}}\toprule
+Strategy (0.05\% pool, exact liquidity) & Total return minus twin (points)\\\midrule
+Re-centre $\pm2\%$ & $-61.9$\\
+Re-centre $\pm5\%$ & $-32.0$\\
+Re-centre $\pm12\%$ & $-13.4$\\
+Volatility-adaptive & $-13.3$\\
+Static $\pm5\%$ & $-4.2$\\
+Static $\pm25\%$ & $+4.1$\\\bottomrule
+\end{tabular}
+\caption{Real 0.05\% ETH/USDC pool. The only positive row, static $\pm25\%$, holds less ETH in a falling market: it is beta, not skill, which the delta-matched benchmark correctly refuses to credit.}
+\end{table}
+
+Handing a naive active curator \emph{all} the capital lost 10--60 points against passive over six months. Canary left the vault within a fraction of a percent of passive in every case, and capped the damage from a synthetic ``sleeper'' (+0.2\%/day for 60 days then a 50\% one-day loss) at 8.3 points of vault value. The strong story from this stage is protection, not alpha.
+
+\section{Fee tier decides who can win at all}
+Fourteen pools, one window, the same engine and settings: 256 runs, 46 hedged winners. The pattern was sharp:
+\begin{itemize}\itemsep1pt
+\item \textbf{No 0.01\% or 0.05\% volatile pool had a single hedged winner} (ETH/USDC, ETH/USDT, WBTC/USDC, ETH/WBTC twice). The full-range twin itself earns about 0\% hedged there, against $+1.0$ to $+2.6\%$ in 0.3\% pools.
+\item \textbf{Winners appeared in some 0.3\% pools} and in stable pools.
+\end{itemize}
+\subsection{Why the low-fee pools have no surplus}
+A \emph{perfect-foresight ceiling} test: give each strategy the best possible daily on/off timing. In 0.05\% pools that beats the full-range twin by at most 0.5\% APR (2.2\% in ETH/WBTC). So no timing signal can create a winner there; the pool simply has no surplus to win. Per dollar of in-range liquidity over 181 days, ETH/USDC 0.05\% earned $+2.28\%$ in fees and lost $2.55\%$ to adverse selection. A just-in-time liquidity lane (add a tight position before a retail swap, remove it after) is not viable: median retail swap is \$680 (p99 \$20k), so gross take is at most 5.4\% APR with a \emph{perfect} classifier and no gas, and negative with a realistic one.
+
+\section{Regimes: the winners moved}
+One 181-day window was not enough. Three windows (Chapter~\ref{ch:lab}) gave the picture below: hedged winners / winners that also pass the dual gate / winners the on-chain oracle judge also finds, out of 20 candidates per pool-window.
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}lccc@{}}\toprule
+Pool (0.3\%) & Rising & Crash & Falling\\\midrule
+WBTC/USDC & 11 / 5 / 10 & 7 / 1 / 4 & 10 / 7 / 8\\
+WBTC/USDT & 12 / 5 / 8 & 8 / 3 / 4 & 8 / 4 / 3\\
+ETH/USDC & 0 / 0 / 0 & 6 / 4 / 3 & 4 / 1 / 1\\
+ETH/LINK & 0 / 0 / 0 & 14 / 8 / 12 & 12 / 3 / 4\\
+USDC/cbBTC & 4 / 4 / 4 (thin) & 0 (corrected) & 13 / 5 / 10\\
+ETH/WBTC & 6 / 0 / 1 & 14 / 12 / 13 & 0\\
+ETH/DAI & 5 / 4 / 0 & 0 & 0\\
+ETH/USDT & 0 & 0 & 0\\
+ETH/UNI & 0 & 0 & 0\\\midrule
+Totals (9 pools) & 38 / 18 / 23 & 49 / 28 / 36 & 47 / 20 / 26\\\bottomrule
+\end{tabular}
+\caption{Winners on the old score H. The ETH/WBTC and ETH/DAI rows replace an earlier ``no winners'' claim that was a one-window result. Treat every number as configuration winners (Chapter~\ref{ch:reckoning}).}
+\end{table}
+
+What it said at the time:
+\begin{itemize}\itemsep1pt
+\item \textbf{WBTC/USDC and WBTC/USDT} had winners in every window.
+\item \textbf{ETH pools won only when ETH fell}: ETH/USDC and ETH/LINK in crash and falling; none in a rally. ETH/WBTC had the best crash result (12 of 14 pass the dual gate). ETH/DAI won only in a rally.
+\item \textbf{ETH/USDT and ETH/UNI had no winners in any window}, a robust no-winner call.
+\item A positive twin return did not predict winners: ETH/UNI's twin earned $+2.6\%$ and ETH/USDT $+1.7\%$, yet neither pool ever had a winner.
+\end{itemize}
+
+\section{The families that won, and the one ``active'' lead}
+Under the old score one family kept winning in 0.3\% pools: \textbf{range-order re-ranging}. It made $+5$ to $+13\%$ APR (hedged, $t$ up to 13) and beat the static band of the same width: USDC/cbBTC $\pm10\%$ $+12.8$ against static $+6.5$; WBTC/USDC $+10.1$ against $+5.5$; ETH/LINK $\pm5\%$ $+8.6$ against static $\pm10\%$ $+4.4$; ETH/USDC $\pm20\%$ $+9.1$ against $+5.2$. Volatility-scaled width, protect strategies and trend skew never won hedged. This looked like evidence of active skill. Chapter~\ref{ch:reckoning} tests exactly that claim with a control the old score did not have.
+
+\section{Stable pairs}
+On real USDC/USDT pools (0.0007\% and 0.0008\% fees; no hook; tick spacing 1) the winners were static tight bands, not management:
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}lcc@{}}\toprule
+Strategy (APR) & 0.0007\% pool & 0.0008\% pool\\\midrule
+Full range & 0.03\% & 0.02\%\\
+Static $\pm0.05\%$ band & 1.96\% & 1.30\%\\
+Static $\pm0.1\%$ band & 1.89\% & 1.34\%\\
+Static $\pm0.5\%$ / $\pm2\%$ & 0.56\% / 0.21\% & 0.58\% / 0.18\%\\
+Re-centre $\pm0.05\%$ & $-0.78\%$ & $-1.19\%$\\
+Re-centre $\pm0.02\%$ & $-1.84\%$ & $-2.01\%$\\\bottomrule
+\end{tabular}
+\caption{Stable-pair replay on exact liquidity. Re-centring loses because stablecoin excursions mean-revert: it buys high and sells low (still $-3.1\%$ at zero cost, out of sample).}
+\end{table}
+
+Out of sample, static $\pm0.05\%$ earned 1.99\% then 1.94\%. The edge is range \emph{choice}, a configuration. It also fades with size, because the pool's fee income is fixed:
+
+\begin{figure}[!htb]\centering
+\hbars{2.6}{6.2}{{\$100k/2.45/accent},{\$1M/1.96/accent},{\$10M/0.85/amber},{\$50M/0.28/warn},{\$200M/0.09/warn}}
+\caption{Static $\pm0.05\%$ band, 0.0007\% pool: APR by position size. Full range earns 0.05\% at \$100k and 0.015\% at \$200M. A capital-efficient range stops being capital efficient when you are the pool.}
+\end{figure}
+
+Decision this led to: a static range is a \emph{parameter} chosen by the deployer, never an earned weight and never a fee.
+
+\section{Pool classes that came out of this}
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}p{3.2cm}p{4.8cm}p{5.7cm}@{}}\toprule
+Class & Pools (measured) & What Canary does\\\midrule
+Robust & WBTC/USDC, WBTC/USDT & full mechanism\\
+Regime-dependent & ETH/USDC and ETH/LINK (falling), ETH/WBTC (crash), ETH/DAI (rally), USDC/cbBTC (when liquid) & full mechanism; candidate list may be empty\\
+No winners & ETH/USDT, ETH/UNI (0.3\%) & incumbent holds; safety layer still applies\\
+Fee policy only & 0.01\% and 0.05\% volatile pools & incumbent holds plus a bounded dynamic fee (Chapter~\ref{ch:safety})\\\bottomrule
+\end{tabular}
+\caption{The pool classes that came out of Rounds 1 to 3. Pool scope was set to \emph{all pools, selected by performance}.}
+\end{table}

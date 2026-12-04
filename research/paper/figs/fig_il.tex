@@ -1,0 +1,15 @@
+\begin{figure}[!htb]\centering
+\begin{tikzpicture}[font=\small,x=1.45cm,y=26cm]
+\draw[->,muted] (-2.5,0.78) -- (2.7,0.78) node[right]{price ratio $\rho$};
+\draw[->,muted] (-2.5,0.78) -- (-2.5,1.015) node[above]{LP / hold};
+\foreach \u/\l in {-2/{$\tfrac14$},-1/{$\tfrac12$},0/{$1$},1/{$2$},2/{$4$}}{
+ \draw[muted] (\u,0.775) -- (\u,0.785); \node[anchor=north] at (\u,0.775) {\l};}
+\foreach \v in {0.8,0.9,1.0}{ \draw[muted!50] (-2.5,\v) -- (2.6,\v); \node[anchor=east] at (-2.5,\v) {\v};}
+\draw[accent,very thick,domain=-2.3:2.3,samples=80]
+ plot (\x,{2*exp(\x*ln(2)/2)/(1+exp(\x*ln(2)))});
+\fill[warn] (1,0.9428) circle (2pt); \node[warn,anchor=north west] at (1.05,0.93) {$0.943$ at $\rho=2$};
+\fill[warn] (-1,0.9428) circle (2pt); \node[warn,anchor=north east] at (-1.05,0.93) {$0.943$ at $\rho=\tfrac12$};
+\fill[ink] (0,1.0) circle (2pt); \node[anchor=south] at (0,1.003) {no loss at $\rho=1$};
+\end{tikzpicture}
+\caption{Impermanent loss for a full-range LP, drawn against the log of the price ratio. It is a hill, symmetric in log price: a doubling and a halving hurt equally, and the LP can only get back to $1$ by the price returning. A $\pm10\%$ range makes the hill about twenty times steeper (Figure~1.1).}
+\end{figure}

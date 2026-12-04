@@ -1,0 +1,49 @@
+swaps_stable7_exact.json: 616663 segments, 181 days, price 1.00066 -> 1.0008; reference at start 1e+12
+full-range twin itself: truth 0.01% APR hedged, pool-native 0.04%, rule B 0.01%
+
+excess over the full-range twin, APR (truth = marked to fair price 1; pool = pool-native; ruleB = daily endpoint; two = two-speed)
+strategy         moves    truth     pool    ruleB      two | corr with truth per day:  pool  ruleB   two | stale gap
+static 0.0005       26    -3.16    -2.74    -3.16    -3.05 |                           0.96   1.00  0.96 |      0.42
+static 0.001         0     2.17     2.95     2.17     2.66 |                           0.34   1.00  0.34 |      0.79
+static 0.002         0     1.34     3.90     1.34     3.53 |                           0.35   1.00  0.35 |      2.57
+static 0.005         0     0.63     4.19     0.63     3.78 |                           0.39   1.00  0.39 |      3.56
+recentre 0.0005    472   -53.29   -52.57   -53.29   -53.09 |                           1.00   1.00  1.00 |      0.73
+recentre 0.001     428   -52.19   -51.15   -52.19   -51.46 |                           0.97   1.00  0.97 |      1.04
+rorder 0.001       461   -71.99   -70.94   -71.99   -71.33 |                           0.98   1.00  0.98 |      1.05
+protect 2          326    -0.17    -0.20    -0.17    -0.20 |                           0.40   1.00  0.41 |     -0.03
+rank agreement with truth across strategies (Spearman): pool 0.90, ruleB 1.00, two 0.90
+strategies that beat the twin on truth: ['static 0.001', 'static 0.002', 'static 0.005']
+worst rule-B excess per epoch (stops close the epoch): static 0.0005 -0.26% (13 stops), static 0.001 -0.02% (0 stops), static 0.002 -0.01% (0 stops), static 0.005 -0.00% (0 stops), recentre 0.0005 -0.53% (152 stops), recentre 0.001 -0.50% (141 stops), rorder 0.001 -0.48% (139 stops), protect 2 -0.00% (0 stops)
+
+trust speed: mixture-of-bet-sizes wealth on truth excess (cap 20); days to reach the cap, final wealth
+strategy                    daily             tick           volume    clock mixture
+static 0.0005      117d W=   0.51   120d W=   0.50      - W=   0.51      - W=   0.52
+static 0.001       107d W=  20.00   118d W=   3.47   125d W=  20.00   125d W=  20.00
+static 0.002       149d W=  20.00   155d W=   4.67      - W=  14.15      - W=  16.49
+static 0.005          - W=   4.24      - W=   0.99      - W=   0.98      - W=   2.12
+recentre 0.0005       - W=   0.18      - W=   0.18      - W=   0.18      - W=   0.19
+recentre 0.001        - W=   0.19      - W=   0.18      - W=   0.19      - W=   0.19
+rorder 0.001          - W=   0.15      - W=   0.15      - W=   0.15      - W=   0.16
+protect 2             - W=   0.87      - W=   0.79      - W=   0.86      - W=   0.85
+
+valid betting (no clip, bet sizes <= 1000, cap on the combined weight) on rule-B excess per epoch
+strategy           W>=2  W>=20   final W  epochs
+static 0.0005       29d   117d     0.506     194
+static 0.001        34d   107d        20     181
+static 0.002        62d   149d        20     181
+static 0.005       135d      -      4.24     181
+recentre 0.0005       -      -     0.184     333
+recentre 0.001        -      -     0.186     322
+rorder 0.001          -      -     0.153     320
+protect 2             -      -      0.87     181
+
+rule B with 1h endpoints: rank agreement with truth 1.00 (daily 1.00)
+strategy         truth APR  t-stat  ruleB 1d  ruleB 1h  raw (unhedged)
+static 0.0005        -3.16   -1.95     -3.16     -3.16           -3.16
+static 0.001          2.17    9.43      2.17      2.17            2.17
+static 0.002          1.34   10.97      1.34      1.34            1.34
+static 0.005          0.63   11.94      0.63      0.63            0.63
+recentre 0.0005     -53.29  -17.29    -53.29    -53.29          -53.29
+recentre 0.001      -52.19  -16.71    -52.19    -52.19          -52.19
+rorder 0.001        -71.99  -16.34    -71.99    -71.99          -71.99
+protect 2            -0.17  -13.10     -0.17     -0.17           -0.17

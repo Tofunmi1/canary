@@ -1,0 +1,72 @@
+\chapter{The safety layer and the bounded dynamic fee}\label{ch:safety}
+
+If the evidence in Chapter~\ref{ch:reckoning} stands, what Canary reliably delivers is not alpha. It is (i) bounded trials and honest rejection, (ii) a safety layer that limits what any curator can cost, and (iii) a depositor-side fee improvement in pools where passive LPs are bleeding. This chapter covers (ii) and (iii).
+
+\section{The safety layer, piece by piece}
+\begin{description}\itemsep3pt
+\item[Leash (value check).] After every action the hook recomputes NAV at the reference price (equation~\ref{eq:VR}) and reverts or charges the bond for any leak beyond the allowance. This bounds \emph{what an action may cost}, regardless of how the curator computed it.
+\item[Reference guard (\code{MAX\_DEV}).] The hook acts only when $|\text{pool}/\text{ref}-1|<$ guard (200\,bp for volatile pools, 50\,bp for stable). Reason: on day 36 of the main window the thin ETH/USDC 0.05\% pool fell to \$942 while Binance was near \$1{,}600 (51\% off) and pool-price-driven strategies re-centred \emph{there}. With the guard alone, re-centre $\pm5\%$ went from $-205$ to $-91$ APR, $\pm20\%$ from $-94$ to $-16$, and the worst day from $-39\%$ to $-7.4\%$. The stop must obey the guard too; without it, stops fired in the excursion and lost 21\% in a day.
+\item[Stop.] Anyone may call \code{stopSleeve(id)} once a candidate's running excess is below $-\text{stopLoss}$ (0.5\%). It withdraws all positions (no swap, so it works off the reference) and scores the sub-epoch. A stop that does not close the epoch lets a fixed delta drift the excess after it fires.
+\item[Stress cap.] Weight limited by budget over gap-loss (Chapter~\ref{ch:repairs}).
+\item[Mode machine.] Normal, Degraded (only de-risking or inventory-preserving actions and exits) and Frozen (exits only), driven by oracle age, two-source disagreement and pool deviation.
+\item[In-kind exit.] Always available, needs no oracle, still works when the curator has vanished.
+\item[Bond.] Excess leak and clawed-back fees come out of it; an empty bond freezes the curator.
+\end{description}
+\begin{keyidea}{What actually protects depositors}
+The \emph{statistical test} bounds how often a no-skill candidate is promoted. The \emph{weight} bounds what any candidate, skilled or not, can cost in a tail event: at the cap a candidate holds $w_0M$ of the pool, so a $9.9\%$ worst-epoch loss would cost $w_0M\times9.9\%$ (2.0\% of NAV at $M=20$). The stress cap, the stop and the in-kind exit are what make that number small. Promotion cannot certify the absence of tail risk.
+\end{keyidea}
+
+\section{The dynamic fee: a depositor-side gain that does not need winners}
+In 0.01\% and 0.05\% volatile pools no strategy can beat the twin, but the passive LP is also net negative there (ETH/USDC 0.05\%: $-0.27\%$; ETH/USDT $-0.72\%$). The surplus goes to arbitrageurs. A fee that rises when the pool is off its reference takes part of it back.
+
+\subsection{Mechanism}
+The pool is created with the dynamic-fee flag. In \code{beforeSwap} the hook computes $m=\text{spot}/\text{feed}-1$. A swap \emph{corrects} the deviation if it trades against it (spot above feed and selling token~0, or spot below feed and buying it). For non-correcting swaps the fee is the base fee; for correcting swaps it is
+\[
+\text{fee}=\mathrm{clamp}\bigl(\alpha\,|m|,\ \text{base},\ \text{cap}\bigr).
+\]
+A stale, reverting or zero feed means base fee; the swap is never blocked. One oracle read per swap, shared with the checkpoint logic via transient storage; extra gas about 5k on top of the meter's 54k. The fee is a \emph{pure function} of spot, feed round and direction, so an aggregator that simulates \code{beforeSwap} gets the same fee the swap pays.
+
+
+\input{figs/fig_dynfee}
+
+\subsection{Bounds}
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}lll@{}}\toprule
+Parameter & Default & Immutable bound\\\midrule
+base fee & pool tier (5\,bp) & tier to $2\times$ tier\\
+$\alpha$ & 0.5 & $\le0.7$\\
+cap & uncapped is best in replay; set 300\,bp & $\le500$\,bp\\
+deadband & 0 & $\le$ feed deviation threshold\\\bottomrule
+\end{tabular}
+\end{table}
+
+The incumbent curator may propose changes with a notice period equal to the promotion notice (depositors can exit in kind first); the bounds are fixed at deployment so no proposal can exceed them. The fee accrues to LP positions, not to the curator, so scoring is unchanged and a candidate cannot win by setting the fee.
+
+\subsection{What it earns, tested across regimes}
+First-order model on real swaps, ETH/USDC 0.05\%, feed 0.5\% / 1\,h, retail swaps surcharged by mistake counted as lost (fee and markout both zero):
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+Window & Base net APR & $\alpha=0.3$ & $\alpha=0.5$ & $\alpha=0.7$ & Retail surcharged ($\alpha=0.5$)\\\midrule
+falling (main) & $-0.27\%$ & $+0.34\%$ & $+0.66\%$ & $+0.95\%$ & 5.6\% of volume\\
+rising (bull) & $-0.30\%$ & $-0.29\%$ & $-0.06\%$ & $+0.11\%$ & 7.9\% of volume\\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}\itemsep2pt
+\item The \textbf{sign} of the gain is stable; the \textbf{size} is regime-dependent: $+0.24$ to $+0.93$ points at $\alpha=0.5$.
+\item The \textbf{downside is already inside the numbers and bounded}: the worst case, losing every surcharged retail swap, is about 0.27 points of APR against gross arbitrage gains of $+0.5$ to $+1.2$. Losing arbitrage flow to another venue cannot hurt the LP (its net on that flow is negative).
+\item With a perfect reference mark the gain is $+1.3$ to $+2.2$ points, so the feed's resolution costs about a third of it. A finer feed (0.25\%) halves the mistaken surcharges.
+\item Cap sweep (ETH/USDC $|$ ETH/USDT gain over base, $\alpha=0.5$): cap 20\,bp $-0.01|+0.77$; 50\,bp $+0.18|+0.92$; 100\,bp $+0.37|+1.05$; no cap $+0.93|+1.70$. Most gain comes from swaps at large deviations, so a tight cap gives most of it away; the cap exists for oracle failure, not tuning.
+\end{itemize}
+
+\subsection{It cannot be earned by testing, so it is a governed setting}
+A swap-level A/B test of a fee policy needs $t=1.2$ at a 5\% share and $t=1.8$ at a 20\% share after 181 days. It cannot \emph{certify} the effect inside half a year. So the fee policy is not a capacity-earning candidate: it is a bounded, depositor-chosen setting, started in \textbf{shadow mode} (the hook logs, per swap, the surcharge it would have charged, so counterfactual revenue can be measured), with a go-live rule such as ``counterfactual surcharge revenue exceeds the retail upper bound by the margin the depositor sets''.
+
+\begin{caution}{What the fee does \emph{not} do}
+It makes the passive full-range LP profitable (twin hedged APR $-0.70\to+1.06$ on ETH/USDC, $-0.94\to+5.31$ on ETH/USDT) but creates \textbf{zero hedged winners}: every active strategy is still below the twin, because the twin collects the surcharge as a passive LP while active strategies lose it to conversions, gas and out-of-range time. It helps depositors; it is not a curator edge.
+\end{caution}
+
+\subsection{Build notes}
+The dynamic-fee flag must be set at pool creation; a dynamic pool charges zero until a fee is set, so call \code{updateDynamicLPFee(key, base)} at initialisation (only the hook may) and return the base fee as the override in shadow mode. The fee function is pure and belongs in the meter module; the hook adds one external call and the flag (about 150--250 bytes). The hook is 16 bytes under the contract-size limit, so this needs the next code-size carve-out first. External evidence on dynamic fees is mixed: Uniswap's own documentation ships a volatility-based pattern; empirical studies we found report pool-dependent gains (one found none for UNI-WETH); and aggregators have published criticism of hooks that quote one price and settle another, which is why the fee is kept a pure function of reproducible state.

@@ -1,0 +1,22 @@
+
+=== ETHUSDT: 856800 one-minute closes
+bull (rising)   minutes  259200 | feed-vs-TWAP30 gap bp: median  12.3, p90  36.5, p99   96.1, p99.9  198.5, max  878.2 | feed age max 59 min, posts/day 42.7
+    25bp: 21.25% time, 4191 eps, longest   89 min | 50bp:  5.29% time, 1728 eps, longest   75 min | 75bp:  1.99% time, 795 eps, longest   43 min
+    100bp:  0.89% time, 425 eps, longest   40 min | 150bp:  0.25% time, 130 eps, longest   27 min | 200bp:  0.10% time,  52 eps, longest   22 min
+gap (crash)     minutes  262080 | feed-vs-TWAP30 gap bp: median  11.9, p90  39.2, p99  110.4, p99.9  211.1, max  548.5 | feed age max 59 min, posts/day 45.0
+    25bp: 21.89% time, 4141 eps, longest  108 min | 50bp:  6.47% time, 1999 eps, longest   54 min | 75bp:  2.69% time, 1019 eps, longest   52 min
+    100bp:  1.31% time, 566 eps, longest   40 min | 150bp:  0.38% time, 215 eps, longest   22 min | 200bp:  0.13% time,  88 eps, longest   18 min
+main (falling)  minutes  260640 | feed-vs-TWAP30 gap bp: median   9.1, p90  29.5, p99   80.9, p99.9  174.7, max  591.9 | feed age max 59 min, posts/day 34.9
+    25bp: 14.59% time, 2922 eps, longest   70 min | 50bp:  3.14% time, 987 eps, longest   59 min | 75bp:  1.21% time, 452 eps, longest   55 min
+    100bp:  0.56% time, 244 eps, longest   29 min | 150bp:  0.16% time,  84 eps, longest   26 min | 200bp:  0.06% time,  39 eps, longest   22 min
+
+=== BTCUSDT: 856800 one-minute closes
+bull (rising)   minutes  259200 | feed-vs-TWAP30 gap bp: median   6.9, p90  22.7, p99   46.0, p99.9   94.9, max  837.8 | feed age max 59 min, posts/day 27.9
+    25bp:  7.79% time, 1757 eps, longest   60 min | 50bp:  0.78% time, 312 eps, longest   40 min | 75bp:  0.22% time, 103 eps, longest   28 min
+    100bp:  0.08% time,  45 eps, longest   23 min | 150bp:  0.03% time,  14 eps, longest   21 min | 200bp:  0.01% time,   5 eps, longest   17 min
+gap (crash)     minutes  262080 | feed-vs-TWAP30 gap bp: median   9.1, p90  28.9, p99   75.1, p99.9  140.7, max  350.6 | feed age max 59 min, posts/day 34.4
+    25bp: 13.90% time, 2930 eps, longest   64 min | 50bp:  2.81% time, 980 eps, longest   48 min | 75bp:  1.00% time, 420 eps, longest   30 min
+    100bp:  0.42% time, 212 eps, longest   23 min | 150bp:  0.07% time,  59 eps, longest   18 min | 200bp:  0.02% time,  14 eps, longest   13 min
+main (falling)  minutes  260640 | feed-vs-TWAP30 gap bp: median   7.1, p90  24.3, p99   57.1, p99.9  115.0, max  363.0 | feed age max 59 min, posts/day 29.6
+    25bp:  9.34% time, 2044 eps, longest   62 min | 50bp:  1.40% time, 489 eps, longest   48 min | 75bp:  0.46% time, 207 eps, longest   26 min
+    100bp:  0.17% time,  95 eps, longest   24 min | 150bp:  0.03% time,  19 eps, longest   16 min | 200bp:  0.01% time,   9 eps, longest    9 min

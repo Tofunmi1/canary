@@ -1,0 +1,6 @@
+swaps_stable7_exact.json: 616663 segments, 181 days, price 1.00066 -> 1.0008; reference at start 1e+12
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/-Users-mac-Work-atrium-hack/2008eb64-e87d-443b-864b-ec84fd91505a/scratchpad/judge.py", line 83, in <module>
+    GUARD = float(os.environ.get('GUARDBP', '0')) * 1e-4   # act only when |log(pool/ref)| < GUARD (Canary's MAX_DEV); 0 = off
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: could not convert string to float: '50 STOPB=0.0005 KMAX=1000 RBH=1'

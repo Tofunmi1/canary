@@ -1,0 +1,91 @@
+\chapter{Where an LP's money goes}\label{ch:econ}
+
+Chapter~\ref{ch:pool} left an LP with a position, a fee stream, and a loss against holding. This chapter shows who takes that loss, how big it is next to fees, and how to separate a strategy's \emph{skill} from the market's \emph{direction}. That separation is the whole reason Canary uses ``hedged'' scores, and also the reason it needed a second gate.
+
+\section{Impermanent loss is a payoff, not a leak}
+Compare a full-range LP with someone who just holds the starting tokens. If the price ends at $\rho\,P_0$ (a ratio $\rho$), the LP's value relative to holding is
+\[
+\frac{\text{LP}}{\text{hold}}=\frac{2\sqrt{\rho}}{1+\rho}.
+\]
+For $\rho=2$ or $\rho=\tfrac12$ it is $0.943$; for $\rho=1.25$ it is $0.994$. The loss is symmetric in the log of price and grows with the size of the move, not its direction. It is ``impermanent'' only because it reverses if the price returns. Nothing leaks out of the pool; the LP simply holds a different bundle than the one that would have been best.
+
+
+\input{figs/fig_il}
+
+An LP is therefore economically \emph{short convexity}: it profits when price stays put and loses when price trends. Concentrating liquidity makes this sharper (the red curve in Figure~1.1): twenty times the fees while in range, twenty times the exposure to leaving it.
+
+\section{LVR: who actually gets the money}
+Impermanent loss compares against holding. A better question for an LP is: \emph{compared with a trader who rebalanced at the true market price all along, what do I lose to the arbitrageurs who keep my pool honest?} Milionis, Moallemi, Roughgarden and Zhang call this \textbf{loss-versus-rebalancing (LVR)}. For a full-range constant-product pool they find, to a good approximation (from memory, not re-verified here), an annual LVR of about
+\[
+\frac{\sigma^{2}}{8}\ \text{of pool value},
+\]
+where $\sigma$ is the annualised volatility of the asset. For ETH at 60\% volatility, $\sigma^{2}/8=0.36/8=4.5\%$ a year. A 0.3\% pool must turn over its liquidity $0.045/0.003=15$ times a year in volume just to pay it. Concentrated ranges lose more \emph{per dollar} of position, because they are more exposed.
+
+The consequence is the sentence the whole project leans on:
+\begin{keyidea}{The LP's income statement}
+\[
+\text{LP return}\;\approx\;\underbrace{\text{fees}}_{\text{from retail and arbitrage flow}}-\underbrace{\text{LVR}}_{\text{adverse selection}}-\underbrace{\text{costs}}_{\text{gas, conversion, fees paid}}+\underbrace{\text{exposure}}_{\text{direction of the asset held}}.
+\]
+Fees minus LVR is whether the pool is a good place to be. Exposure is just luck about direction. A curator's job is to improve the first three terms. A curator \emph{holding more of a rising asset} improves the fourth, which is not skill.
+\end{keyidea}
+
+\input{figs/fig_income}
+
+Our own measurements agree with this picture. In real 181-day windows on ETH/USDC, per dollar of in-range liquidity: the 0.05\% pool earned $+2.28\%$ in fees and lost $2.55\%$ to adverse selection (net $-0.27\%$), while the 0.3\% pool netted $+1.44\%$. Adverse selection sits almost entirely in swaps that trade \emph{against} the pool's deviation from the outside price: 85--90\% of swaps, about 92\% of volume. That is the arbitrage flow, and it is why a fee that rises exactly when the pool is off the reference price (Chapter~\ref{ch:safety}) can win some of it back.
+
+\section{Markout}
+\emph{Markout} is the cleaner per-trade version: after a swap, mark the LP's position at the outside price and see whether the LP gained or lost on that trade (fee received minus price moved against it). Retail trades have positive markout, arbitrage trades negative. A pool is healthy when fee income on retail beats the arbitrage markout.
+
+\section{Hedging out direction: the hedged return}
+Suppose a position's value is $\text{NAV}$ and its token~0 holdings are worth a fraction $\delta=\dfrac{xR}{\text{NAV}}$ of NAV (its \emph{delta}). If the outside price moves by $\Delta R/R$, the exposure alone contributes $\delta\,\Delta R/R$ to the position's return. The \textbf{hedged return} removes that:
+\begin{equation}\label{eq:hedged}
+h=\frac{\Delta\text{NAV}}{\text{NAV}}-\delta\,\frac{\Delta R}{R}.
+\end{equation}
+It is what the position would have earned had someone shorted exactly $\delta$ of it at every instant. In practice, $h\approx$ fees $-$ LVR $-$ costs: the first three terms of the income statement, with direction stripped out.
+
+\begin{keyidea}{Why compare hedged and not raw}
+Take a falling market, a candidate holding $\delta=0.30$ of NAV in ETH and the full-range twin holding $\delta=0.50$. If ETH drops 10\%, the candidate loses $3\%$ from exposure and the twin $5\%$. The candidate is $+2\%$ \emph{better, raw}, purely for owning less ETH. A raw comparison would reward it for a bet on direction nobody asked it to make. The hedged return subtracts $\delta\,\Delta R/R$ from each side first, so that 2\% cancels.
+\end{keyidea}
+
+
+\input{figs/fig_hedge}
+
+\subsection{But depositors hold the raw position}
+Hedging is a measurement device. A depositor does not hedge. If a strategy earns a hedged edge but systematically holds more of the asset that is falling, the depositor's actual return is worse than the twin's. This tension, \emph{hedged skill versus the outcome an unhedged depositor gets}, turned out to be the crux of the research (Chapter~\ref{ch:reckoning}). It is why Canary also has a \textbf{dual gate}: promotion requires the hedged win \emph{and} raw return not more than about 2\% APR behind the full-range twin.
+
+\subsection{Measuring $h$ on chain without fooling yourself}
+Equation~(\ref{eq:hedged}) needs $\delta$ and $\Delta R$ over each period, so the period boundaries matter. We tested three ways to score:
+\begin{itemize}\itemsep1pt
+\item \textbf{Per-bar hedge} (hedge reset every 5 minutes). The earliest scoring. It removes losses a trending market inflicts on a position whose exposure shifts with price, so it \emph{flatters active strategies}: on the 0.3\% ETH/USDC pool it said re-centring $\pm2\%$ beat passive by $+50.6\%$ a year while depositors actually lost 29.2 points to the twin. We discarded it.
+\item \textbf{Endpoint hedge} (one hedge per day, delta fixed at the start). This is what a hook can compute. Its sign and size track the actual outcome, but it is noisy: correlation with the per-bar score is 0.3--0.64, because it replaces realised variance $\sum(\Delta R_j)^2$ with $(\sum\Delta R_j)^2$.
+\item \textbf{Oracle-checkpoint judge.} Checkpoint whenever a Chainlink-style feed posts a new round, and reset delta there. Chapter~\ref{ch:lab} covers why this is the judge we kept.
+\end{itemize}
+
+\section{The twins, and what ``excess'' means}
+A strategy's own number means nothing; only its difference from the best thing it could have been replaced by does. Canary scores a candidate against:
+\begin{itemize}\itemsep1pt
+\item the \textbf{incumbent} (the strategy currently holding most of the pool's capital);
+\item the \textbf{full-range twin}: what plain full-range liquidity earned;
+\item a \textbf{frozen own-entry control}: what the candidate's \emph{opening} position would have earned if it never moved after day one. (Earlier versions called this the range twin. Chapter~\ref{ch:reckoning} shows why it is the control that matters most.)
+\end{itemize}
+The per-epoch \textbf{excess} is
+\[
+x_t \;=\; h_{\text{cand}}-\max\bigl(h_{\text{incumbent}},\,h_{\text{full-range}},\,h_{\text{frozen own entry}}\bigr).
+\]
+Splitting the first two controls makes the key identity visible:
+\[
+\underbrace{h_{\text{cand}}-h_{\text{full}}}_{\text{old score H}}
+=\underbrace{(h_{\text{own}}-h_{\text{full}})}_{\text{configuration: the opening range}}
++\underbrace{(h_{\text{cand}}-h_{\text{own}})}_{\text{management: what moving it added}}.
+\]
+
+\input{figs/fig_identity}
+
+This is an exact algebraic identity. Everything that happened in Round~4 follows from asking which of the two pieces our ``winners'' owed their win to.
+
+\begin{checkyourself}
+A curator opens a $\pm10\%$ range around the price and never touches it. What is its management score? Can it ever win under the full rule?
+\end{checkyourself}
+\begin{aside}{Answer}
+Its management term $h_{\text{cand}}-h_{\text{own}}$ is zero by construction, because it \emph{is} its frozen own entry. Under the full rule it cannot win: it can at best tie the control. We confirmed this: 0 static strategies win on the full rule.
+\end{aside}

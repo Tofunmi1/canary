@@ -1,0 +1,10 @@
+sum over 66 pool-windows (each ~181 days):
+     M  expected false hits  Bonferroni bound  avg P(any) / pool |  true winners reaching M  median day
+    20                18.72             66.00              0.296 |  52 of 125 (  42%)         127
+    50                10.94             26.40              0.168 |  31 of 125 (  25%)         146
+   100                 8.03             13.20              0.113 |  21 of 125 (  17%)         163
+   200                 6.40              6.60              0.081 |  16 of 125 (  13%)         156
+   500                 5.24              2.64              0.058 |   8 of 125 (   6%)         166
+  1000                 4.71              1.32              0.050 |   2 of 125 (   2%)         160
+
+filter: no epoch worse than -c*b before the hit (b = 0.50%): expected false hits per pool-window sum, and winners kept

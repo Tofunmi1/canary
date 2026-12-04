@@ -1,0 +1,79 @@
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{fontspec}
+\setmainfont{Charter}[Ligatures=TeX]
+\setsansfont{Helvetica Neue}[Scale=0.95,Ligatures=TeX]
+\setmonofont{Menlo}[Scale=0.82]
+\usepackage{unicode-math}
+\setmathfont{latinmodern-math.otf}
+\usepackage{microtype}
+\usepackage{booktabs,array,tabularx,longtable,colortbl}
+\usepackage{xcolor,float,xspace}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{calc,positioning,shapes.geometric,decorations.pathreplacing,arrows.meta,backgrounds,fit}
+\usepackage[hidelinks,pdfusetitle]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf,labelsep=colon}
+
+% palette (all chosen for contrast on white)
+\definecolor{ink}{HTML}{1B1F2A}
+\definecolor{accent}{HTML}{0B5CAD}
+\definecolor{warn}{HTML}{B4432C}
+\definecolor{good}{HTML}{2A7F4F}
+\definecolor{muted}{HTML}{6B7280}
+\definecolor{paleblue}{HTML}{EAF2FB}
+\definecolor{palered}{HTML}{FBECE8}
+\definecolor{palegreen}{HTML}{E9F5EE}
+\definecolor{palegray}{HTML}{F3F4F6}
+\definecolor{paleamber}{HTML}{FBF3DF}
+\definecolor{amber}{HTML}{B7791F}
+
+\renewcommand{\familydefault}{\rmdefault}
+\addtokomafont{disposition}{\sffamily\color{ink}}
+\setkomafont{chapter}{\sffamily\bfseries\Huge\color{accent}}
+\setkomafont{section}{\sffamily\bfseries\Large\color{ink}}
+\setkomafont{subsection}{\sffamily\bfseries\large\color{ink}}
+\setkomafont{caption}{\small}
+
+% boxes
+\newsavebox{\cbox}
+\newenvironment{callout}[3]{\gdef\cbfill{#1}% colour, frame colour, title
+  \par\medskip\noindent
+  \begin{lrbox}{\cbox}\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule-6pt\relax}%
+  \ifx\relax#3\relax\else{\sffamily\bfseries\color{#2}#3}\par\smallskip\fi\small\ignorespaces}%
+  {\end{minipage}\end{lrbox}%
+  \noindent\fcolorbox{muted!40}{\cbfill}{\usebox{\cbox}}\par\medskip}
+\newenvironment{keyidea}[1]{\begin{callout}{paleblue}{accent}{#1}}{\end{callout}}
+\newenvironment{caution}[1]{\begin{callout}{palered}{warn}{#1}}{\end{callout}}
+\newenvironment{verdict}[1]{\begin{callout}{palegreen}{good}{#1}}{\end{callout}}
+\newenvironment{aside}[1]{\begin{callout}{palegray}{muted}{#1}}{\end{callout}}
+
+\theoremstyle{definition}
+\newtheorem{claim}{Claim}[chapter]
+\newtheorem{fact}{Fact}[chapter]
+\theoremstyle{remark}
+\newtheorem*{checkyourself}{Check yourself}
+
+% notation
+\newcommand{\E}{\mathbb{E}}
+\renewcommand{\Pr}{\mathbb{P}}
+\newcommand{\sqrtP}{\sqrt{P}}
+\newcommand{\wz}{w_0}
+\newcommand{\Wcap}{M}
+\newcommand{\APR}{\mathrm{APR}}
+\newcommand{\code}[1]{{\small\texttt{#1}}}
+\newcommand{\bp}{\,\mathrm{bp}}
+\newcommand{\pts}{\,\mathrm{pts}}
+\newcommand{\Canary}{\textsc{Canary}\xspace}
+
+% simple horizontal bar chart: \hbars{max}{width in cm}{label/value/colour,...}
+\newcommand{\hbars}[3]{%
+\begin{tikzpicture}[font=\small]
+\foreach \l/\v/\c [count=\i] in {#3}{
+ \node[anchor=east] at (0,{-\i*0.62}) {\l};
+ \fill[\c] (0.12,{-\i*0.62-0.2}) rectangle ({0.12+\v/#1*#2},{-\i*0.62+0.2});
+ \node[anchor=west] at ({0.12+\v/#1*#2+0.08},{-\i*0.62}) {\v};
+}
+\end{tikzpicture}}
+
+\setlength{\emergencystretch}{3em}

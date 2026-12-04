@@ -1,0 +1,17 @@
+\begin{figure}[!htb]\centering
+\begin{tikzpicture}[font=\small,x=1.15cm,y=0.6cm]
+\foreach \a/\b/\h/\c/\base in {0/10/1/muted!55/0, 2/8/2/accent!55/1, 4/6/3/amber!80/3}{
+ \fill[\c,draw=white,thick] (\a,\base) rectangle (\b,{\base+\h});}
+\foreach \a/\b/\t in {0/2/1, 2/4/3, 4/6/6, 6/8/3, 8/10/1}{
+ \node[anchor=south] at ({(\a+\b)/2},6.1) {$L=\t$};}
+\draw[->,muted] (0,0) -- (10.5,0) node[right]{price $\to$ (ticks)};
+\draw[->,muted] (0,0) -- (0,7.3);
+\node[muted,rotate=90,anchor=south] at (-0.15,3.3) {liquidity};
+\draw[warn,very thick] (5,-0.1) -- (5,6.7);
+\node[warn,anchor=north] at (5,-0.15) {current price};
+\node[anchor=west,muted!70!black] at (10.05,0.5) {LP 1: full range};
+\node[anchor=west,accent!70!black] at (10.05,2.0) {LP 2: $[2,8]$};
+\node[anchor=west,amber!50!black] at (10.05,4.5) {LP 3: $[4,6]$};
+\end{tikzpicture}
+\caption{Three LPs, three ranges, stacked. The pool's \emph{active} liquidity at the current price is the height of the stack there, here $1+2+3=6$. When the price crosses a boundary (a tick), one LP's liquidity switches on or off and the height jumps. Each swap step is priced with the liquidity at the price it is in.}
+\end{figure}

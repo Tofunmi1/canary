@@ -1,0 +1,37 @@
+\maketitle
+\chapter*{Read this first}
+\addcontentsline{toc}{chapter}{Read this first}
+
+This document is written for you, not for a judge or a reader outside the project. It collects every piece of Canary research we have done, rebuilds each idea from the ground up, and states plainly which of our own claims survived and which did not. Nothing here is built for production and nothing is committed: the Solidity in the repository is a prototype, and \emph{main building is later}.
+
+\section*{What Canary is, in one paragraph}
+A Uniswap v4 pool can hand its liquidity to \emph{curators}: people or programs that choose where the liquidity sits and when it moves. Depositors cannot easily tell a skilled curator from a lucky one, or from one who simply happened to hold the right asset in a rising market. Canary lets every strategy run in its own isolated \emph{sleeve} that starts with about 1\% of the money. Each period the hook scores the sleeve against passive \emph{twins} run in the same pool. The sleeve's capital grows only while it keeps beating them, by a rule whose false-promotion probability is provably small. A bad or malicious strategy can only ever cost its own small sleeve, and a depositor can always leave in kind.
+
+\section*{The honest bottom line, after four research rounds}
+\begin{verdict}{What the evidence supports}
+\begin{itemize}\itemsep0pt
+\item \textbf{The test rejects, and rejects reliably.} Across 440 candidate runs on real Uniswap v4 mainnet pools, three market regimes and seven strategy families, the full Canary rule promoted nobody. The statistical bound on false promotion is stated, repaired where it was wrong, and checked on real data.
+\item \textbf{The safety layer works as designed:} a stop, a stress cap, a loss floor and in-kind exit bound what a bad curator can cost.
+\item \textbf{Fees can be defended.} A bounded dynamic fee recovers part of what arbitrageurs take in low-fee pools (gain of about 0.2 to 0.9 points of APR; downside about 0.3 points).
+\end{itemize}
+\end{verdict}
+\begin{caution}{What the evidence does \emph{not} support}
+\begin{itemize}\itemsep0pt
+\item \textbf{``Curators earn capital by beating passive.''} Under the rule we actually advertise, only 1 of 440 candidates beat its controls, and that one lost 21.9\% a year unhedged. The 81 ``winners'' of earlier rounds were mostly the \emph{opening range} (configuration), not the management that followed.
+\item \textbf{A management edge of 5 APR points or more} in any family we tried. Smaller edges are beyond what one 181-day window can detect.
+\item \textbf{Anything about willingness to pay, who funds trials, or a curator with a real edge.} Data cannot settle those.
+\end{itemize}
+\end{caution}
+\noindent\textbf{The one decision that is yours:} whether to reframe the pitch from ``curators earn capital by beating passive'' to ``bounded trials, honest rejection, a safety layer, and a bounded dynamic fee''. Chapter~\ref{ch:ledger} lays out the choice.
+
+\section*{How to read this book}
+\begin{itemize}\itemsep2pt
+\item \textbf{Chapters 1 and 2} are first principles: how a pool works, where an LP's money goes. Skip them if you already own that.
+\item \textbf{Chapter 3} defines Canary precisely. \textbf{Chapter 4} is the statistics, with proofs.
+\item \textbf{Chapter 5} is how we measured. \textbf{Chapters 6 and 7} are the results, in the order we believed them and then overturned them.
+\item \textbf{Chapter 8} is the guarantee repairs. \textbf{Chapter 9} is the safety layer and the dynamic fee. \textbf{Chapter 10} is the ledger of claims and your decisions.
+\item Boxes: blue = the idea to keep; red = a caution or something we got wrong; green = a verdict; grey = an aside. Every ``Check yourself'' has its answer printed right under it.
+\end{itemize}
+
+\section*{Labels used for evidence}
+Numbers come from our own replays on real data unless stated. \textbf{Measured} means a script in \code{research/lab/real/pools/} produced it. \textbf{Proved} means a short proof is given here. \textbf{Reasoned} means argued but not measured. \textbf{Unverified} means taken from memory or a source we did not re-check (for example the exact form of published results such as the LVR formula).

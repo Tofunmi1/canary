@@ -1,0 +1,34 @@
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+libs = ["lib"]
+auto_detect_solc = true   # new Canary code is ^0.8.38; v4-core PoolManager pins 0.8.26 and keeps it
+evm_version = "cancun"
+via_ir = true
+optimizer = true
+optimizer_runs = 44444444
+bytecode_hash = "none"
+gas_limit = "300000000"
+ffi = false
+fs_permissions = [{ access = "read", path = "./vectors" }, { access = "read", path = "./out" }]
+remappings = [
+  "@uniswap/v4-core/=lib/v4-core/",
+  "v4-core/=lib/v4-core/src/",
+  "forge-std/=lib/forge-std/src/",
+  "solmate/=lib/v4-core/lib/solmate/",
+  "@openzeppelin/=lib/v4-core/lib/openzeppelin-contracts/",
+]
+
+[fuzz]
+runs = 512
+
+# size check for the hook only (mainnet limit 24,576 B): FOUNDRY_PROFILE=deploy forge build --sizes --skip test
+[profile.deploy]
+optimizer_runs = 200
+
+# readable traces: FOUNDRY_PROFILE=debug forge test --match-test X -vvvv --decode-internal
+# (via_ir + optimizer inline internal/library calls, so the default profile shows no internal frames)
+[profile.debug]
+via_ir = false
+optimizer = false

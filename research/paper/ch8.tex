@@ -1,0 +1,109 @@
+\chapter{Checking the guarantees on real data}\label{ch:repairs}
+
+Chapter~\ref{ch:stats} proved guarantees under assumptions. This chapter asks whether the assumptions hold on real series and what we had to change when they did not. The method throughout is the same: build a \emph{null}, a world where every candidate has exactly zero edge but keeps the real shape of its series, run the rule on it many times, and count how often a no-skill candidate reaches the cap $M$.
+
+\section{The null: resampling real series}
+Per pool-window, take each strategy's daily excess series from the oracle judge, remove its mean (so the expected excess is zero), and resample \emph{the same days} for all strategies in the pool, which preserves cross-strategy correlation and skew. Run $W\leftarrow W\max(0,1+\kappa x)$ and count strategies whose wealth ever reaches $M$.
+
+\section{Choosing the bet size: $b$ must be at least the stop level}
+
+\begin{table}[!htb]\centering\small
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrrrrr@{}}\toprule
+$\kappa$ ($b$) & $M$ & False hits & Bound $1/M$ & True winners promoted & Median day\\\midrule
+100 (1.0\%) & 20 & 0.5\% & 5\% & 9\% & 163\\
+\textbf{200 (0.5\%)} & 20 & 2.0\% & 5\% & 40\% & 127\\
+\textbf{200 (0.5\%)} & 50 & 0.7\% & 2\% & 25\% & 150\\
+\textbf{200 (0.5\%)} & 100 & 0.36\% & 1\% & 17\% & 163\\
+200 (0.5\%) & 200 & 0.18\% & 0.5\% & 12\% & 172\\
+500 (0.2\%) & 20 & \textbf{6.2\%} & 5\% & 57\% & 57\\
+500 (0.2\%) & 100 & \textbf{1.9\%} & 1\% & 41\% & 103\\\bottomrule
+\end{tabular}
+\caption{False hits are per candidate; ``true winners promoted'' is within 181 days. 240 candidate-windows (12 clean pool-windows $\times$ 20), 105 true winners. Rows in bold are the chosen defaults ($\kappa=200$) and the violation ($\kappa=500$, where the rate is two to three times $1/M$). The rule's proof needs epoch losses of at most $b$; epochs lose more than $0.2\%$ routinely, so $b$ must be at least the level the stop enforces.}
+\end{table}
+
+Speed is the price of safety: the safe rows promote 17--25\% of true winners within 181 days. Promotion is a half-year-to-a-year process, not a month.
+
+\section{Thin pools break the test, so we do not run it there}
+A series that is zero most days with a few large moves is not a sample. USDC/cbBTC in the rising window had \textbf{4 swaps a day, \$4 a day of fees and 102 active days} and alone drove false hits that no choice of $M$ removes. Every other pool-window has at least 113 swaps/day, 171 active days and \$2{,}300/day. A \textbf{revenue floor} of about 100 swaps/day and \$1{,}000/day separates them cleanly; below it Canary runs no judge, only the safety layer. With the floor, $\kappa=200$ holds $1/M$ at every $M$ (0.89\% per candidate at $M=50$ against a 2\% bound). An ``active-epochs minimum'' did not help; it only delayed promotion.
+
+\section{Gap days, and why the clip is not optional}
+With the floor in place we rebuilt the null as above, and found something worse. Over the 22 pool-windows the expected number of false promotions was \emph{above} the Bonferroni bound for every $M$ from 50 up (10.9 against 8.8 at $M=50$; 4.7 against 0.44 at $M=1000$; for the full-rule score 41.9 against 8.8). The cause was three days:
+\begin{itemize}\itemsep1pt
+\item ETH/LINK rising, day 163: hedged excess $-18.3\%$;
+\item ETH/USDT falling, day 162: $-4.1\%$;
+\item WBTC/USDC crash, day 35: $-1.25\%$.
+\end{itemize}
+Removing the mean of a series that contains an $-18\%$ day gives every \emph{other} day a small positive drift, which is exactly the counterexample of Chapter~\ref{ch:stats}: the ``null'' was not a null for the wealth rule. The repair is to define the null on the clipped score $\max(x,-b)$, as the theory requires.
+
+\begin{figure}[!htb]\centering
+\begin{tikzpicture}[x=4.6cm,y=1.9cm,font=\small]
+ % x = log10(M/20) in decades, y = log10(value) with origin at value 0.05
+ \def\X#1{ln(#1/20)/ln(10)}
+ \def\Y#1{ln(#1/0.05)/ln(10)}
+ \draw[muted!50,very thin] (0,0) rectangle ({\X{1000}},{\Y{50}});
+ \foreach \m in {20,50,100,200,500,1000}{\draw[muted!40,very thin]({\X{\m}},0)--({\X{\m}},{\Y{50}});\node[below,font=\scriptsize] at ({\X{\m}},0){\m};}
+ \foreach \v in {0.05,0.1,0.5,1,5,10,50}{\draw[muted!40,very thin](0,{\Y{\v}})--({\X{1000}},{\Y{\v}});\node[left,font=\scriptsize] at (0,{\Y{\v}}){\v};}
+ \draw[thick,muted,dashed] plot coordinates {({\X{20}},{\Y{22}}) ({\X{50}},{\Y{8.8}}) ({\X{100}},{\Y{4.4}}) ({\X{200}},{\Y{2.2}}) ({\X{500}},{\Y{0.88}}) ({\X{1000}},{\Y{0.44}})};
+ \draw[very thick,good] plot[mark=*,mark size=1.6pt] coordinates {({\X{20}},{\Y{7.8}}) ({\X{50}},{\Y{2.6}}) ({\X{100}},{\Y{1.1}}) ({\X{200}},{\Y{0.48}}) ({\X{500}},{\Y{0.15}}) ({\X{1000}},{\Y{0.07}})};
+ \fill[warn] ({\X{50}},{\Y{10.9}}) circle (2.4pt); \fill[warn] ({\X{1000}},{\Y{4.7}}) circle (2.4pt); \fill[warn] ({\X{50}},{\Y{41.9}}) circle (2.4pt);
+ \node[font=\scriptsize,anchor=west,warn] at ({\X{50}+0.03},{\Y{41.9}}) {full rule, unclipped};
+ \node[font=\scriptsize,anchor=west,warn] at ({\X{50}+0.03},{\Y{10.9}+0.14}) {unclipped};
+ \node[font=\scriptsize,anchor=south east,warn] at ({\X{1000}},{\Y{4.7}+0.1}) {unclipped};
+ \node[font=\scriptsize,anchor=north west,good] at ({\X{100}},{\Y{1.1}-0.1}) {clipped null};
+ \node[font=\scriptsize,anchor=south west,muted] at ({\X{200}+0.04},{\Y{2.2}+0.06}) {bound $440/M$};
+ \node[below=14pt,font=\small] at ({\X{1000}/2},0) {cap $M$ (log scale)};
+ \node[rotate=90,above=34pt,font=\small] at (0,{\Y{50}/2}) {expected false promotions (log)};
+\end{tikzpicture}
+\caption{Expected false promotions over 22 pool-windows (440 candidate runs) at $\kappa=200$. Against the clipped null the rule sits well inside the bound at every $M$; against the unclipped null (red) it breaks the bound at $M=50$ and $M=1000$. Power is the same either way: 31 of 125 true winners reach $M=50$, median day 146.}
+\end{figure}
+
+\textbf{Power is unchanged}, because with $c_t=1$ the clip does not alter the wealth path. What changed is the statement we can honestly make: the guarantee is for strategies whose \emph{clipped} score has non-positive mean.
+
+\section{The loss floor, reproduced and repaired}
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}p{6.4cm}rp{4.6cm}@{}}\toprule
+Case & Scored P\&L & Floor\\\midrule
+Review's example, uncoupled ($c=0.1$ then $1.0$) & $-0.95\bp$ & $-0.50\bp$ (violated)\\
+Same example, coupled & $-0.500\bp$ & $-0.50\bp$\\
+20{,}000 random heavy-tailed paths with random caps (coupled) & 0 violations & $-w_0/\kappa-\sum q_t\max(0,-x_t-b)$\\
+False crossing of $M=50$, clipped mean $\le0$, arbitrary caps (40{,}000 paths) & 0.0054 & bound 0.02\\\bottomrule
+\end{tabular}
+\caption{The capital-coupled update restores the lifetime loss floor. Cost: evidence accumulates more slowly while the cap binds.}
+\end{table}
+
+\section{How tight should the stop be?}
+
+\begin{table}[!htb]\centering\small
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrrrrr@{}}\toprule
+Stop & Hedged wins & Dual wins & Median worst epoch & Stops/yr & Worst $<-1\%$\\\midrule
+0.25\% & 48 & 24 & $-0.45\%$ & 48 & 23\\
+\textbf{0.5\%} & 66 & \textbf{30} & $-0.67\%$ & 16 & 30\\
+1\% & 70 & 27 & $-1.07\%$ & 6 & 99\\
+2\% & 65 & 23 & $-1.74\%$ & 2 & 104\\
+off & 58 & 22 & $-1.74\%$ & 0 & 98\\\bottomrule
+\end{tabular}
+\caption{Stop sweep: WBTC/USDC and WBTC/USDT in three windows plus ETH/USDC in two (8 pool-windows $\times$ 20 strategies; ``worst $<-1\%$'' counts strategies out of 160). 0.5\% is the knee: more winners than any tighter stop, a worst epoch about a third of the unprotected level, and it matches $b=0.5\%$.}
+\end{table}
+
+\section{Gaps cannot be stopped, only sized for}
+A price gap can leave a pool off its reference for 10--50 minutes with no swap to trigger a stop. In the main window, on days 36 and 162, every pool did exactly that (ETH/USDT 0.05\% by up to 29.5\%, ETH/WBTC 0.3\% by 16\%): about two such days in 181, enough to put an epoch beyond $b$ in roughly 40\% of strategy series. The only defence is weight. A candidate's weight is capped so that a gap of size $G$ costs the pool at most a budget of NAV:
+\[
+w=\min\Bigl(w_0W,\ \frac{\text{budget}}{\text{stress loss}(G)}\Bigr).
+\]
+Observed largest moves: ETH 6-hour max 18.8\%, 24-hour max 24.8\%; BTC 6-hour max 14.5\%, 24-hour max 19.1\%. $G=20\%$ covers every 6-hour move and nearly all 24-hour moves.
+
+\begin{table}[!htb]\centering\small
+\begin{tabular}{@{}lccc@{}}\toprule
+Range half-width (log price) & $G=10\%$ & $G=20\%$ & $G=30\%$\\\midrule
+0.002 & 4.8\% & 9.5\% & 14.0\%\\
+0.05 & 3.6\% & 8.3\% & 12.8\%\\
+0.2 & 1.3\% & 4.3\% & 8.8\%\\
+0.8 & 0.3\% & 1.1\% & 2.7\%\\\bottomrule
+\end{tabular}
+\caption{Loss of a sleeve's NAV from a gap of size $G$ (principal only, worst direction, no fees). The 9.5\% for a tight range matches the worst epoch seen in a replay ($-9.9\%$).}
+\end{table}
+
+A candidate's score is per unit of its own NAV, so the cap changes its \emph{weight}, not how fast its wealth grows. The budget therefore sets only the worst-case gap loss the pool tolerates for discovery, and the income earned while on trial (roughly 0.016\% of pool NAV a year at the 0.4\% weight a tight range gets). A reasoned suggestion: 0.05\% per candidate with at most 5 candidates, 0.25\% of NAV, a bit under two weeks of fee yield on a 0.3\% pool. This cap bounds candidates, not the incumbent; a promoted incumbent carries 1.1--9.5\% of its own NAV at $G=20\%$, depending on range width. That post-promotion exposure is the one the statistics cannot cover and the one we have not yet written down (Chapter~\ref{ch:ledger}).

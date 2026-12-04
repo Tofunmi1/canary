@@ -1,0 +1,14 @@
+\begin{figure}[!htb]\centering
+\begin{tikzpicture}[font=\small,x=0.5cm,y=0.5cm]
+\draw[->,muted] (-9.5,0) -- (9.8,0) node[right]{$m=\text{spot}/\text{feed}-1$ (in bp)};
+\draw[->,muted] (0,0) -- (0,7.4) node[above]{fee};
+\draw[accent,very thick] (-9,1) -- (9,1);
+\draw[warn,very thick] (-9,5.2) -- (-5.2,5.2) -- (-1.4,1) -- (0,1);
+\draw[warn,very thick] (0,1) -- (1.4,1) -- (5.2,5.2) -- (9,5.2);
+\draw[muted,dashed] (-9,5.2) -- (9,5.2); \node[anchor=west,muted!70!black] at (9.1,5.2) {cap};
+\node[anchor=west,muted!70!black] at (9.1,1) {base};
+\node[accent,anchor=south] at (-7,1.15) {non-correcting swap: base fee};
+\node[warn,anchor=north west,align=left] at (5.6,4.6) {correcting swap:\\$\max(\text{base},\alpha|m|)$};
+\end{tikzpicture}
+\caption{The bounded dynamic fee. A swap that moves the pool \emph{toward} the outside price pays more the further the pool has drifted (slope $\alpha$), up to a hard cap. A swap that moves it further away, or any swap when the feed is stale, pays the ordinary base fee. Retail flow is mostly not correcting, so it is barely touched; arbitrageurs, who are almost always correcting, pay for the privilege.}
+\end{figure}

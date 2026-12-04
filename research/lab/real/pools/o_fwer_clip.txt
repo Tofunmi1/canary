@@ -1,0 +1,30 @@
+== orc_0.005_3600.0  (unclipped / clipped at b=0.5%)
+-- CLIPB=''
+M=20 expected false hits 18.72, Bonferroni 22.00, winners reaching M: of 81 (
+M=50 expected false hits 10.94, Bonferroni 8.80, winners reaching M: of 81 (
+M=100 expected false hits 8.03, Bonferroni 4.40, winners reaching M: of 81 (
+M=200 expected false hits 6.40, Bonferroni 2.20, winners reaching M: of 81 (
+M=500 expected false hits 5.24, Bonferroni 0.88, winners reaching M: of 81 (
+M=1000 expected false hits 4.71, Bonferroni 0.44, winners reaching M: of 81 (
+-- CLIPB='0.005'
+M=20 expected false hits 7.80, Bonferroni 22.00, winners reaching M: of 81 (
+M=50 expected false hits 2.56, Bonferroni 8.80, winners reaching M: of 81 (
+M=100 expected false hits 1.10, Bonferroni 4.40, winners reaching M: of 81 (
+M=200 expected false hits 0.48, Bonferroni 2.20, winners reaching M: of 81 (
+M=500 expected false hits 0.15, Bonferroni 0.88, winners reaching M: of 81 (
+M=1000 expected false hits 0.07, Bonferroni 0.44, winners reaching M: of 81 (
+== orcF_0.005_3600.0  (unclipped / clipped at b=0.5%)
+-- CLIPB=''
+M=20 expected false hits 54.23, Bonferroni 22.00, winners reaching M: of 1 (
+M=50 expected false hits 41.91, Bonferroni 8.80, winners reaching M: of 1 (
+M=100 expected false hits 36.19, Bonferroni 4.40, winners reaching M: of 1 (
+M=200 expected false hits 31.88, Bonferroni 2.20, winners reaching M: of 1 (
+M=500 expected false hits 27.77, Bonferroni 0.88, winners reaching M: of 1 (
+M=1000 expected false hits 25.33, Bonferroni 0.44, winners reaching M: of 1 (
+-- CLIPB='0.005'
+M=20 expected false hits 8.17, Bonferroni 22.00, winners reaching M: of 1 (
+M=50 expected false hits 2.71, Bonferroni 8.80, winners reaching M: of 1 (
+M=100 expected false hits 1.23, Bonferroni 4.40, winners reaching M: of 1 (
+M=200 expected false hits 0.46, Bonferroni 2.20, winners reaching M: of 1 (
+M=500 expected false hits 0.16, Bonferroni 0.88, winners reaching M: of 1 (
+M=1000 expected false hits 0.07, Bonferroni 0.44, winners reaching M: of 1 (

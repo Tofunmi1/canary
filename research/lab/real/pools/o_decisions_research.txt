@@ -1,0 +1,119 @@
+=== A. Gap-loss definitions, G = 20% (loss as % of the sleeve's own value) ===
+centred ranges (price at the middle), half-width w in log price:
+     w | delta | own hedged | hedged vs twin (slice) | raw vs reserve
+ 0.002 |  0.50 |      9.96% |                  9.49% |          9.49%
+ 0.010 |  0.50 |      9.80% |                  9.29% |          9.29%
+ 0.050 |  0.50 |      8.99% |                  8.43% |          8.43%
+ 0.100 |  0.50 |      7.95% |                  7.39% |          7.39%
+ 0.200 |  0.50 |      5.79% |                  5.24% |          5.24%
+ 0.400 |  0.50 |      3.07% |                  2.52% |          2.52%
+ 0.800 |  0.50 |      1.69% |                  1.13% |          1.13%
+
+off-centre ranges, half-width w = 0.1, the price sits at relative position p inside the range (p=0 lower edge, 1 upper edge):
+    p | delta | own hedged | hedged vs twin | raw vs reserve
+ 0.00 |  1.00 |     15.12% |         14.66% |          9.44%
+ 0.10 |  0.89 |     13.94% |         13.48% |          9.40%
+ 0.25 |  0.74 |     12.05% |         11.59% |          9.18%
+ 0.50 |  0.49 |      9.18% |          8.62% |          8.38%
+ 0.75 |  0.24 |     12.73% |         12.17% |          9.24%
+ 0.90 |  0.10 |     14.57% |         14.01% |          9.50%
+ 1.00 |  0.00 |     15.67% |         15.11% |          9.54%
+
+ceiling on a sleeve's size under a budget B (fraction of pool) = B / loss, capped at 1
+  candidate, 0.05% of pool:
+    w= 0.01: own   0.51%  twin-relative   0.54%  raw   0.54%
+    w= 0.05: own   0.56%  twin-relative   0.59%  raw   0.59%
+    w= 0.20: own   0.86%  twin-relative   0.95%  raw   0.95%
+    w= 0.80: own   2.96%  twin-relative   4.41%  raw   4.41%
+  incumbent, 2% of pool:
+    w= 0.01: own  20.41%  twin-relative  21.52%  raw  21.52%
+    w= 0.05: own  22.25%  twin-relative  23.72%  raw  23.72%
+    w= 0.20: own  34.52%  twin-relative  38.20%  raw  38.20%
+    w= 0.80: own 100.00%  twin-relative 100.00%  raw 100.00%
+
+=== B. Deposit/withdraw pricing at the reference price: lag of the reference behind the market (Binance 1-minute proxy) ===
+
+ETHUSDT: |market / reference - 1| over all three windows, bp: median 12.3, p90 33.3, p99 46.4, max 50.0
+  pool spot inside the no-arbitrage band of 5 bp (0.05% pool); guard = |pool spot / reference - 1| <= X
+   X (bp) | deposits allowed (share of time) |  worst market-vs-reference lag while allowed (p99 / max, bp)
+       10 |                            46.1% |                         14.6 /   15.0
+       20 |                            71.8% |                         24.0 /   25.0
+       30 |                            88.1% |                         33.3 /   35.0
+       50 |                           100.0% |                         46.4 /   50.0
+      100 |                           100.0% |                         46.4 /   50.0
+      200 |                           100.0% |                         46.4 /   50.0
+  pool spot inside the no-arbitrage band of 30 bp (0.30% pool); guard = |pool spot / reference - 1| <= X
+   X (bp) | deposits allowed (share of time) |  worst market-vs-reference lag while allowed (p99 / max, bp)
+       10 |                            37.6% |                         38.1 /   40.0
+       20 |                            71.7% |                         46.2 /   50.0
+       30 |                           100.0% |                         46.4 /   50.0
+       50 |                           100.0% |                         46.4 /   50.0
+      100 |                           100.0% |                         46.4 /   50.0
+      200 |                           100.0% |                         46.4 /   50.0
+
+BTCUSDT: |market / reference - 1| over all three windows, bp: median 9.9, p90 29.8, p99 44.8, max 50.0
+  pool spot inside the no-arbitrage band of 5 bp (0.05% pool); guard = |pool spot / reference - 1| <= X
+   X (bp) | deposits allowed (share of time) |  worst market-vs-reference lag while allowed (p99 / max, bp)
+       10 |                            54.7% |                         14.4 /   15.0
+       20 |                            78.7% |                         23.6 /   25.0
+       30 |                            91.7% |                         32.7 /   35.0
+       50 |                           100.0% |                         44.8 /   50.0
+      100 |                           100.0% |                         44.8 /   50.0
+      200 |                           100.0% |                         44.8 /   50.0
+  pool spot inside the no-arbitrage band of 30 bp (0.30% pool); guard = |pool spot / reference - 1| <= X
+   X (bp) | deposits allowed (share of time) |  worst market-vs-reference lag while allowed (p99 / max, bp)
+       10 |                            40.5% |                         37.3 /   40.0
+       20 |                            76.0% |                         44.6 /   50.0
+       30 |                           100.0% |                         44.8 /   50.0
+       50 |                           100.0% |                         44.8 /   50.0
+      100 |                           100.0% |                         44.8 /   50.0
+      200 |                           100.0% |                         44.8 /   50.0
+
+=== C. Conversion (rebalance) cost per strategy, APR points over 181 days, from the replay decomposition ===
+  static   : n= 88  conversion cost APR pts: median  1.12, p90  5.34, max  8.86   (per day, p90: 0.0146 pts = 1.5 bp of the sleeve)
+  recentre : n=110  conversion cost APR pts: median  7.32, p90 33.98, max 59.63   (per day, p90: 0.0931 pts = 9.3 bp of the sleeve)
+  vol      : n= 44  conversion cost APR pts: median 21.72, p90 36.95, max 43.08   (per day, p90: 0.1012 pts = 10.1 bp of the sleeve)
+  rorder   : n= 66  conversion cost APR pts: median  6.44, p90 17.27, max 34.17   (per day, p90: 0.0473 pts = 4.7 bp of the sleeve)
+  protect  : n= 44  conversion cost APR pts: median  0.48, p90  0.74, max  1.18   (per day, p90: 0.0020 pts = 0.2 bp of the sleeve)
+  cexprotect: n= 44  conversion cost APR pts: median  0.54, p90  0.78, max  1.16   (per day, p90: 0.0021 pts = 0.2 bp of the sleeve)
+  trend    : n= 44  conversion cost APR pts: median 12.04, p90 22.14, max 37.13   (per day, p90: 0.0607 pts = 6.1 bp of the sleeve)
+  active strategies pooled: p50 5.14, p90 29.04, p99 43.51 APR pts -> per day p99 11.9 bp of the sleeve's value
+Done.
+
+=== B2. Deposit guard on the age of the reference (minutes since the feed last posted), same proxy ===
+
+ETHUSDT:  guard = feed age <= X minutes
+   X (min) | deposits allowed (share of time) | lag while allowed: median / p99 / max (bp)
+         1 |                             5.6% |    0.0 /   36.7 /   50.0
+         2 |                             8.3% |    2.4 /   40.7 /   50.0
+         5 |                            16.1% |    5.6 /   44.4 /   50.0
+        10 |                            27.7% |    7.9 /   45.6 /   50.0
+        15 |                            38.1% |    9.1 /   45.9 /   50.0
+        30 |                            64.0% |   10.9 /   46.2 /   50.0
+        60 |                           100.0% |   12.3 /   46.4 /   50.0
+
+BTCUSDT:  guard = feed age <= X minutes
+   X (min) | deposits allowed (share of time) | lag while allowed: median / p99 / max (bp)
+         1 |                             4.2% |    0.0 /   27.8 /   49.7
+         2 |                             6.3% |    1.3 /   33.3 /   50.0
+         5 |                            12.5% |    3.4 /   39.2 /   50.0
+        10 |                            22.4% |    5.1 /   42.1 /   50.0
+        15 |                            31.8% |    6.1 /   43.0 /   50.0
+        30 |                            57.7% |    8.0 /   44.2 /   50.0
+        60 |                           100.0% |    9.9 /   44.8 /   50.0
+Done (B2).
+
+=== B3. Value an attacker can extract per deposit (bp of the deposit), pool half in token0 (delta 0.5) ===
+baseline: shares priced at the reference only -> edge ~ 0.5 x |market/reference - 1| (the attacker picks the token mix for either sign)
+conservative: mint the SMALLER of the share counts priced at the reference and at the pool's own spot -> edge ~ 0.5 x min(|market/ref-1|, |market/spot-1|) when the signs agree, else 0
+
+ETHUSDT
+  baseline (reference only):            median   6.1  p90  16.6  p99  23.2  max  25.0
+  conservative, 0.05% pool:        median   0.9  p90   2.5  p99   2.5  max   2.5
+  conservative, 0.30% pool:        median   2.3  p90  11.5  p99  15.0  max  15.0
+
+BTCUSDT
+  baseline (reference only):            median   4.9  p90  14.9  p99  22.4  max  25.0
+  conservative, 0.05% pool:        median   0.9  p90   2.5  p99   2.5  max   2.5
+  conservative, 0.30% pool:        median   1.9  p90  10.6  p99  15.0  max  15.0
+Done (B3).

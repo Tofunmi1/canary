@@ -1,0 +1,28 @@
+=== A. Poke timing: change in a sleeve's excess score if the reference at epoch end differs by eps (poker picks the moment) ===
+excess x of a centred sleeve (no fees) after the price moved by m over the epoch, and the change in x when the reference differs by eps (bp of the sleeve's value)
+ range w | epoch move m |    x at m | eps 0.1% | eps 0.3% | eps 1%
+    0.01 |         0.5% |    -6.2bp |   -2.75bp |   -9.74bp |  -43.69bp
+    0.01 |         2.0% |   -74.4bp |   -5.05bp |  -15.14bp |  -50.37bp
+    0.01 |         5.0% |  -221.9bp |   -5.12bp |  -15.36bp |  -51.11bp
+    0.05 |         0.5% |    -1.2bp |   -0.54bp |   -1.93bp |   -9.87bp
+    0.05 |         2.0% |   -19.6bp |   -2.03bp |   -6.40bp |  -24.81bp
+    0.05 |         5.0% |  -120.5bp |   -5.05bp |  -15.28bp |  -51.03bp
+    0.20 |         0.5% |    -0.3bp |   -0.13bp |   -0.46bp |   -2.38bp
+    0.20 |         2.0% |    -4.7bp |   -0.49bp |   -1.54bp |   -5.97bp
+    0.20 |         5.0% |   -29.0bp |   -1.22bp |   -3.72bp |  -13.24bp
+compare: the clip b = 50 bp; one daily excess sigma is about 30 bp; a 5-minute move of the market is typically 10 to 30 bp (eps)
+
+=== B. |pool spot / feed - 1| in normal operation, bp (the quantity a pool-based disagreement check would watch) ===
+
+ETHUSDT
+  0.05% pool: median  11.2  p99   42.8  p99.99   45.0  max   45.0   share of minutes above 100 bp: 0.0000%, above 150 bp: 0.0000%, above 200 bp: 0.0000%
+  0.30% pool: median  13.3  p99   30.0  p99.99   30.0  max   30.0   share of minutes above 100 bp: 0.0000%, above 150 bp: 0.0000%, above 200 bp: 0.0000%
+
+BTCUSDT
+  0.05% pool: median   8.6  p99   41.7  p99.99   44.9  max   45.0   share of minutes above 100 bp: 0.0000%, above 150 bp: 0.0000%, above 200 bp: 0.0000%
+  0.30% pool: median  12.5  p99   30.0  p99.99   30.0  max   30.0   share of minutes above 100 bp: 0.0000%, above 150 bp: 0.0000%, above 200 bp: 0.0000%
+
+injected feed fault: the feed posts a price 3% too high for 10 minutes while the market is unchanged; the pool follows the market
+  5 bp pool: deviation during the fault: min 302 bp, max 311 bp; flagged at tau = 200 bp in 10/10 minutes; normal-time max in the same data 45 bp
+  30 bp pool: deviation during the fault: min 285 bp, max 286 bp; flagged at tau = 200 bp in 10/10 minutes; normal-time max in the same data 30 bp
+Done.
