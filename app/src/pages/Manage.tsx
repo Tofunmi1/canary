@@ -1,7 +1,7 @@
 // the manager's page: your strategies, what's next for each, and what is still waiting for you
 import { useEffect, useState } from "react";
 import { hookAbi } from "../chain/abi";
-import { num, same } from "../chain/math";
+import { num, same, short } from "../chain/math";
 import { readStrategy, type Strategy } from "../chain/state";
 import { money } from "../format";
 import { useApp } from "../live/app";
@@ -21,6 +21,10 @@ export function Manage() {
   const [closed, setClosed] = useState<Strategy[]>([]);
   const [plan, setPlan] = useState<Plan | null>(null);
   const open = snap.live.filter((s) => same(s.curator, account.address));
+  // the fund has up to five running, from any account. this page is the connected account's own, so the rest are listed apart
+  const others = snap.live.filter((s) => !same(s.curator, account.address));
+  const who = (a: string) =>
+    same(a, d.newcomer) ? "the new user" : same(a, d.curator) ? "the strategy manager" : same(a, d.depositor) ? "the first depositor" : short(a);
   const mineClosed = [...history.byId.values()].filter((p) => p.closed !== null && same(p.curator, account.address));
 
   useEffect(() => {
@@ -54,7 +58,9 @@ export function Manage() {
         <h1>
           {open.length === 0
             ? "You aren't running a strategy."
-            : `You're running ${open.length === 1 ? "1 strategy" : `${open.length} strategies`}.`}
+            : others.length > 0
+              ? `You're running ${open.length} of the ${snap.live.length} strategies.`
+              : `You're running ${open.length === 1 ? "1 strategy" : `${open.length} strategies`}.`}
         </h1>
         <p className="money-line">
           A manager runs a strategy with a small part of the fund's money and posts a safety deposit of at least{" "}
@@ -93,6 +99,27 @@ export function Manage() {
             </ul>
           </section>
         )}
+        {others.length > 0 && (
+          <section className="band">
+            <h2>Run by other accounts</h2>
+            <p className="muted">
+              The fund has {snap.live.length} running. Only a strategy's own manager can close it, so to close one of these, choose its
+              manager account top right.
+            </p>
+            <ul className="plain">
+              {others.map((s) => (
+                <li key={s.id}>
+                  <a href={`/strategy/${s.id}`}>
+                    {s.id}. {s.name}
+                  </a>
+                  <span>
+                    Run by {who(s.curator)}. {NEXT[s.step]}. Holds {money(s.holds)} of {money(s.mayHold)}.
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {owed.length > 0 && (
           <section className="band">
             <h2>Still waiting for you</h2>
@@ -114,9 +141,9 @@ export function Manage() {
             </ul>
           </section>
         )}
-        {open.length === 0 && owed.length === 0 && (
+        {open.length === 0 && owed.length === 0 && others.length === 0 && (
           <section className="band">
-            <p>Nothing here yet. To try it with the local manager account, choose it top right.</p>
+            <p>Nothing here yet. To try it with the test manager account, choose it top right.</p>
           </section>
         )}
       </main>
