@@ -29,3 +29,4 @@ research/peg/**/swaps_*.json
 
 # the GitHub Pages build, pushed to the gh-pages branch, not kept here
 app/dist-pages/
+

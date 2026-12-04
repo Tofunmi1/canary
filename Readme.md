@@ -394,7 +394,7 @@ test/       unit, fuzz and invariant tests; evidence/ the pre written score and 
 app/        the website
 script/     deploy, and the local chain setup
 research/   the replays and experiments behind the numbers above
-docs/       run notes, architecture, and img/ (every picture above, as png and editable excalidraw)
+docs/       run notes, architecture, strategy notes, and img/ (every picture above, as png and editable excalidraw)
 ```
 
 all code in `src/`, `test/`, `script/` and `app/` was written for this project. new code uses solidity 0.8.38.
