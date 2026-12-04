@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="#how-it-works">how it works</a> · <a href="#simulations">simulations</a> · <a href="#tests">tests</a> · <a href="#run-it">run it</a> · <a href="#docs">docs</a>
+  <a href="#how-it-works">how it works</a> · <a href="#simulations">simulations</a> · <a href="#tests">tests</a> · <a href="#run-it">run it</a> · <a href="#files">files</a> · <a href="#docs">docs</a>
 </p>
 
 <p align="center">
@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/tests-476%20passing-666666?labelColor=333333" alt="476 tests passing" />
   <img src="https://img.shields.io/badge/solidity-0.8.38-666666?labelColor=333333" alt="solidity 0.8.38" />
   <img src="https://img.shields.io/badge/hook%20size-20.4%20KB%20of%2024.6-666666?labelColor=333333" alt="hook size" />
-  <img src="https://img.shields.io/badge/runs%20on-local%20test%20chain-666666?labelColor=333333" alt="local test chain" />
+  <img src="https://img.shields.io/badge/runs-in%20your%20browser-666666?labelColor=333333" alt="runs in your browser" />
 </p>
 
 ---
@@ -32,8 +32,6 @@
 ---
 
 ## How it works
-
-each part below has its own picture and a **which is which** list: the letters (or numbers) in the picture match the list under it. every picture is an editable excalidraw file in [`docs/img/`](docs/img/).
 
 ### The whole system
 
@@ -240,12 +238,17 @@ env -u LAB_FORK_URL forge test --no-match-contract StrategyLab --gas-limit 18446
 
 ## Run it
 
-needs [foundry](https://getfoundry.sh), node and python 3.
+**try it now:** [tofunmi1.github.io/canary](https://tofunmi1.github.io/canary/). the test chain runs inside your browser tab (the real contracts on an in-page EVM), so there is nothing to install. it opens with five strategies already running. the footer has "Reset the chain" and "Start with no strategies".
+
+to run it yourself you need [foundry](https://getfoundry.sh), node and python 3.
 
 ```bash
 forge build
-cd app && npm install && cd ..
-app/local.sh                 # fresh local chain + website. ctrl-c stops both
+cd app && npm install
+npm run dev                  # the website, with the in-browser chain
+node sandbox/test.mjs        # checks the in-browser chain (add `empty` for the empty start)
+npm run sandbox              # rebuild its saved starting points after the contracts change
+cd .. && app/local.sh        # optional: a real local anvil chain instead. open any page with ?chain=anvil
 ```
 
 | page | what it shows |
@@ -256,9 +259,113 @@ app/local.sh                 # fresh local chain + website. ctrl-c stops both
 | `/replay` | pick a band width and replay it on 179 real days (no chain needed) |
 | `/earn` `/portfolio` `/strategies` `/manage` `/house` | join the fund or pick your own range, see what an account has, send a strategy in, test controls |
 
+## Files
+
+every file that matters, and what it does. the four modules share one storage and are reached by the hook with `delegatecall`.
+
+### Contracts: `src/`
+
+| file | what it does |
+|---|---|
+| [`CanaryHook.sol`](src/CanaryHook.sol) | the hook. a thin front: `beforeSwap`, `afterSwap`, `beforeDonate`, the unlock callback that routes every money action, the optional dynamic fee, and the automatic run after a swap. everything else it hands to the four modules |
+| [`CanaryBase.sol`](src/CanaryBase.sol) | the storage and shared logic all four modules sit on: positions, the two limits on what a strategy may hold (the wealth cap and the stress cap), the benchmark return, the price feed read and the Normal / Degraded / Frozen mode |
+| [`LogicBooks.sol`](src/LogicBooks.sol) | depositors: the first deposit, proportional deposits, in-kind exits, and refilling the reserve with loose cash |
+| [`LogicSleeves.sol`](src/LogicSleeves.sol) | strategy slots (a slot is called a sleeve): opening and funding one, the session a strategy acts in and the checks that end it, the daily loss limit, bonds, release, the automatic run rules, and the pool's price history (the margin) |
+| [`LogicScore.sol`](src/LogicScore.sol) | the hourly check: scoring a sleeve against the full range twin, moving its record, fees and their clawback, stopping and closing a sleeve |
+| [`LogicOutside.sol`](src/LogicOutside.sol) | money lent out of the pool into approved vaults, and bringing it back |
+
+### Libraries: `src/lib/`
+
+| file | what it does |
+|---|---|
+| [`Wealth.sol`](src/lib/Wealth.sol) | the record's growth rule: how an hour's excess moves it, clipped on the loss side, capped at 50x |
+| [`Score.sol`](src/lib/Score.sol) | the score maths: return with the price move taken out, excess over the benchmark, value of a range |
+| [`Modes.sol`](src/lib/Modes.sol) | the Normal / Degraded / Frozen state machine for a stale or distant price feed |
+| [`Margin.sol`](src/lib/Margin.sol) | the participation margin: whether the pool's fees can pay for its volatility, kept in a small ring of samples |
+| [`Liq.sol`](src/lib/Liq.sol) | how much liquidity a pair of token amounts buys over a range |
+| [`Types.sol`](src/lib/Types.sol) | the structs, enums and errors the modules share |
+| [`TransientSwapFrame.sol`](src/lib/TransientSwapFrame.sol) | transient-storage frames that carry state from `beforeSwap` to `afterSwap` |
+
+### Strategies and wrappers: `src/periphery/`
+
+| file | what it does |
+|---|---|
+| [`GenericStrategy.sol`](src/periphery/GenericStrategy.sol) | one contract for the usual liquidity strategies (held band, recentring and so on), set by four choices |
+| [`AdaptiveMarketMaker.sol`](src/periphery/AdaptiveMarketMaker.sol) | a market maker in five ranges. an example of what a sleeve can do with ticks, not claimed to make money |
+| [`StableBand.sol`](src/periphery/StableBand.sol) | one static band, held. the shape that did best on the pegged pair replay ([notes](docs/STABLE_BAND.md)) |
+| [`StableLadder.sol`](src/periphery/StableLadder.sol) | the same band in three layers ([why it does not beat the single band](docs/STABLE_LADDER.md)) |
+| [`BatchStrategy.sol`](src/periphery/BatchStrategy.sol) | for a manager who just wants to send a list of moves |
+| [`wrappers/`](src/periphery/wrappers/) | receipts for money held outside the pool: [`AaveLoopShares`](src/periphery/wrappers/AaveLoopShares.sol), [`PairShares`](src/periphery/wrappers/PairShares.sol) (the base), [`PayoffShares`](src/periphery/wrappers/PayoffShares.sol), [`V3RangeShares`](src/periphery/wrappers/V3RangeShares.sol), and [`PriceBand`](src/periphery/wrappers/PriceBand.sol), which refuses when that pool is away from the feed |
+
+### Price feed and interfaces
+
+| file | what it does |
+|---|---|
+| [`oracle/ChainlinkRefOracle.sol`](src/oracle/ChainlinkRefOracle.sol) | reads a Chainlink feed and turns it into the pool's price format |
+| [`interfaces/ICanary.sol`](src/interfaces/ICanary.sol) | the whole outside surface of the hook in one place |
+| [`interfaces/ICanaryStrategy.sol`](src/interfaces/ICanaryStrategy.sol) | what a strategy contract must implement. it is called inside a session and may call `hook.lp` and `hook.swap` |
+| [`interfaces/IRefOracle.sol`](src/interfaces/IRefOracle.sol) | where the reference price comes from, so the feed can be swapped |
+| [`interfaces/IVault.sol`](src/interfaces/IVault.sol) | the three ERC-4626 calls used for lent-out money |
+| [`interfaces/ICanaryHook.sol`](src/interfaces/ICanaryHook.sol) | types the libraries need |
+
+### Scripts: `script/`
+
+| file | what it does |
+|---|---|
+| [`Deploy.s.sol`](script/Deploy.s.sol) | mines a hook address with the right permission bits and prints it, deploys only when told to |
+| [`Local.s.sol`](script/Local.s.sol) | sets up everything the website needs on a fresh local chain (run by `app/local.sh`) |
+| [`lib/`](script/lib/) | [`HookMiner.sol`](script/lib/HookMiner.sol) finds the address, [`Presets.sol`](script/lib/Presets.sol) and [`StrategyPresets.sol`](script/lib/StrategyPresets.sol) hold the settings |
+| [`local/`](script/local/) | the swap and position contracts for the local chain only |
+
+### Tests: `test/`
+
+| file | what it does |
+|---|---|
+| [`InvariantLimits.t.sol`](test/InvariantLimits.t.sol) | the six invariants, checked after every step of a random walk |
+| [`Score.t.sol`](test/Score.t.sol), [`Wealth.t.sol`](test/Wealth.t.sol), [`Scored.t.sol`](test/Scored.t.sol), [`Scoring.t.sol`](test/Scoring.t.sol), [`ReserveScore.t.sol`](test/ReserveScore.t.sol) | the score and the record |
+| [`Session.t.sol`](test/Session.t.sol), [`RepeatedLoss.t.sol`](test/RepeatedLoss.t.sol), [`PositionCap.t.sol`](test/PositionCap.t.sol) | the fence: session checks, the daily loss limit, the stress cap |
+| [`Books.t.sol`](test/Books.t.sol), [`Modes.t.sol`](test/Modes.t.sol), [`Margin.t.sol`](test/Margin.t.sol), [`MarginGate.t.sol`](test/MarginGate.t.sol) | depositors and exits, the price modes, the margin gate |
+| [`Gas.t.sol`](test/Gas.t.sol) | the gas of the hourly check, which is why there are five slots |
+| [`ChainlinkRefOracle.t.sol`](test/ChainlinkRefOracle.t.sol) | the feed reader |
+| [`integrations/`](test/integrations/) | fork tests against real mainnet contracts, including the real Chainlink feed ([`CanaryFork.t.sol`](test/integrations/CanaryFork.t.sol)) |
+| [`evidence/`](test/evidence/) | the pass rules written before the runs ([`PREREG.md`](test/evidence/PREREG.md)) and the crash tests |
+| [`lab/`](test/lab/) | the strategy lab: recorded market days and venues to test strategies on ([`README.md`](test/lab/README.md)) |
+| [`Fixture.sol`](test/Fixture.sol), [`helpers/`](test/helpers/) | shared test setup |
+
+### The website: `app/`
+
+| file | what it does |
+|---|---|
+| [`src/main.tsx`](app/src/main.tsx) | the pages, the menu and the footer (with "Reset the chain") |
+| [`src/router.ts`](app/src/router.ts) | the router, which also works when the site lives under a folder (GitHub Pages) |
+| [`src/landing/`](app/src/landing/) | the front page ([`Landing.tsx`](app/src/landing/Landing.tsx)), the real-day backtest ([`DayTape.tsx`](app/src/landing/DayTape.tsx)), [`Evidence.tsx`](app/src/landing/Evidence.tsx), [`Replay.tsx`](app/src/landing/Replay.tsx) and the live mainnet market ([`LiveMarket.tsx`](app/src/landing/LiveMarket.tsx)) |
+| [`src/story/`](app/src/story/) | the test page: [`Story.tsx`](app/src/story/Story.tsx) (add, trade, check) and [`Proof.tsx`](app/src/story/Proof.tsx) (the bad manager) |
+| [`src/pages/`](app/src/pages/) | [`Strategies`](app/src/pages/Strategies.tsx), [`Strategy`](app/src/pages/Strategy.tsx), [`Manage`](app/src/pages/Manage.tsx), [`NewStrategy`](app/src/pages/NewStrategy.tsx), [`Earn`](app/src/pages/Earn.tsx), [`Portfolio`](app/src/pages/Portfolio.tsx), [`House`](app/src/pages/House.tsx), [`Chart`](app/src/pages/Chart.tsx) |
+| [`src/chain/`](app/src/chain/) | reading and writing the chain: [`core.ts`](app/src/chain/core.ts) (the connection), [`state.ts`](app/src/chain/state.ts) (the current state), [`history.ts`](app/src/chain/history.ts) (what happened, from events), [`words.ts`](app/src/chain/words.ts) (errors in plain words) |
+| [`src/live/`](app/src/live/) | the shared live state ([`app.tsx`](app/src/live/app.tsx)), the transaction dialog ([`TxPanel.tsx`](app/src/live/TxPanel.tsx)) and the test market ([`market.ts`](app/src/live/market.ts)) |
+| [`src/sandbox/`](app/src/sandbox/) | the in-browser chain: [`engine.ts`](app/src/sandbox/engine.ts) (the EVM and its clock), [`worker.ts`](app/src/sandbox/worker.ts) (runs it off the main thread), [`provider.ts`](app/src/sandbox/provider.ts) (the page's side) |
+| [`sandbox/build.mjs`](app/sandbox/build.mjs) | replays the recorded setup once and saves the chain's starting points as files |
+| [`sandbox/test.mjs`](app/sandbox/test.mjs) | checks the in-browser chain from Node |
+| [`public/data/`](app/public/data/) | the recorded days, the records and the saved chain states the site loads |
+| [`local.sh`](app/local.sh) | optional: a real local chain plus the website |
+
+### Research: `research/`
+
+the replays and experiments behind the numbers above, such as [`research/lab/real/three_line.py`](research/lab/real/three_line.py) and the pegged pair replay. nothing here is needed to run the contracts or the site.
+
 ## Docs
 
-[run notes](docs/RUN.md) · [architecture](docs/ARCHITECTURE.md) · [stable band](docs/STABLE_BAND.md) · [stable ladder finding](docs/STABLE_LADDER.md) · [pass rules](test/evidence/PREREG.md)
+| file | what it is |
+|---|---|
+| [`RUN.md`](docs/RUN.md) | how to run the contracts and tests |
+| [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) | the design, how it fits together, and the known weak spots |
+| [`STRATEGIES.md`](docs/STRATEGIES.md) | what strategies can run and what to try next |
+| [`STABLE_BAND.md`](docs/STABLE_BAND.md), [`STABLE_LADDER.md`](docs/STABLE_LADDER.md), [`WIDE_BAND.md`](docs/WIDE_BAND.md) | the held band on a pegged pair, why the ladder does not beat it, and the band run wide |
+| [`DESIGN_LIMITS_AND_LOSSES.md`](docs/DESIGN_LIMITS_AND_LOSSES.md) | the repeated-loss fix and per-fund limits |
+| [`FRONTEND.md`](docs/FRONTEND.md) | how each page should look |
+| [`LENDING.md`](docs/LENDING.md), [`DELAYED.md`](docs/DELAYED.md) | what lending can earn, and a design for delayed withdrawals (not built) |
+| [`img/`](docs/img/) | the pictures in this readme, as png and editable excalidraw |
+| [pass rules](test/evidence/PREREG.md) | the score's pass rules, written before the runs |
 
 ## Partner integrations
 
